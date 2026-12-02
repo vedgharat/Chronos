@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowRight, Clock3, Database, GitCompareArrows, History, LayoutDashboard, ListTree, LogOut, Menu, Moon, Network, Settings2, ShieldCheck, Sun, Upload, Vault, X, FolderOpen } from 'lucide-react'
@@ -126,6 +126,17 @@ function Shell({ identity, workspace, theme, onTheme, onWorkspace }: {
 }) {
   const location = useLocation()
   const [navOpened, setNavOpened] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!navOpened) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setNavOpened(false)
+      menuButton.current?.focus()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [navOpened])
   const client = useQueryClient()
   const api = useMemo(() => apiFor(workspace, identity), [workspace, identity])
   const signOut = useMutation({
@@ -140,7 +151,7 @@ function Shell({ identity, workspace, theme, onTheme, onWorkspace }: {
     <a className="skip-link" href="#workbench">Skip to workbench</a>
     <div className="shell">
       {navOpened && <button type="button" className="scrim" aria-label="Close menu" onClick={() => setNavOpened(false)} />}
-      <aside className={navOpened ? 'sidebar sidebar--open' : 'sidebar'}>
+      <aside id="workspace-sidebar" className={navOpened ? 'sidebar sidebar--open' : 'sidebar'}>
         <Brand />
         <nav aria-label="Workbench navigation">{navigation.map(group =>
           <div className="nav-group" key={group.title}>
@@ -157,8 +168,8 @@ function Shell({ identity, workspace, theme, onTheme, onWorkspace }: {
       </aside>
       <div className="shell__content">
         <header className="topbar">
-          <div className="breadcrumb"><button className="icon-button mobile-toggle" aria-label={navOpened ? 'Close menu' : 'Open menu'}
-            onClick={() => setNavOpened(!navOpened)}>{navOpened ? <X size={20} /> : <Menu size={20} />}</button>
+          <div className="breadcrumb"><button className="icon-button mobile-toggle" ref={menuButton} aria-controls="workspace-sidebar" aria-expanded={navOpened}
+            aria-label={navOpened ? 'Close menu' : 'Open menu'} onClick={() => setNavOpened(!navOpened)}>{navOpened ? <X size={20} /> : <Menu size={20} />}</button>
             <span>Workbench</span><b>/</b><strong>{route?.label ?? 'Navigation'}</strong>
           </div>
           <div className="actions">

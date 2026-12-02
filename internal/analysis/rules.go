@@ -24,6 +24,7 @@ type Finding struct {
 	ID                 string             `json:"id"`
 	RuleID             string             `json:"ruleId"`
 	Version            int                `json:"version"`
+	Evaluation         string             `json:"evaluation"`
 	Name               string             `json:"name"`
 	Description        string             `json:"description"`
 	Severity           string             `json:"severity"`
@@ -168,7 +169,7 @@ func runRules(state domain.ResourceState) []Finding {
 		}
 		id := sha256.Sum256([]byte(resourceID + "/" + r.id))
 		result = append(result, Finding{
-			ID: hex.EncodeToString(id[:]), RuleID: r.id, Version: version, Name: r.name, Description: r.description,
+			ID: hex.EncodeToString(id[:]), RuleID: r.id, Version: version, Evaluation: "reevaluated", Name: r.name, Description: r.description,
 			Severity: r.severity, Outcome: outcome, Detail: detail, Resource: state.Key, ResourceID: resourceID,
 			Provenance: state.Provenance, Evidence: state.Evidence, RequiredAttributes: r.requires,
 			Documentation: r.documentation, Remediation: r.remediation,

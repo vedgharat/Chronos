@@ -20,13 +20,14 @@ function DifferenceRows({ changes }: { changes?: ChangedField[] }) {
   </div>)}</dl>
 }
 
-function ChangedResource({ change }: { change: ResourceChange }) {
-  return <details className="change" open>
+function ChangedResource({ change, initiallyOpen }: { change: ResourceChange; initiallyOpen: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen)
+  return <details className="change" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary><div><strong>{change.after?.name || change.before?.name || change.key.id}</strong>
       <span className="mono">{change.key.type} · {change.key.region}</span></div>
       <Badge value={change.kind} tone={change.kind === 'removed' ? 'danger' : 'warn'} />
       <Badge value={change.basis} /></summary>
-    <div className="change__body">
+    {open && <div className="change__body">
       <div className="compare-summary">
         <div><strong>Before</strong><div className="actions"><Badge value={change.before?.status ?? 'unknown'} />
           <Badge value={change.before?.provenance ?? 'unknown'} /></div><EvidenceLinks evidence={change.before?.evidence} /></div>
@@ -47,8 +48,15 @@ function ChangedResource({ change }: { change: ResourceChange }) {
         <ul className="block-list">{change.findings.map((item, i) => <li key={i}><strong>{item.ruleId} · v{item.version}</strong>
           <div className="actions"><Badge value={item.before ?? 'unknown'} /><ArrowRight size={14} /><Badge value={item.after ?? 'unknown'} /></div>
           <EvidenceLinks evidence={item.evidence} /></li>)}</ul></details>}
-    </div>
+    </div>}
   </details>
+}
+
+function priority(change: ResourceChange) {
+  if (change.findings?.some(item => item.after === 'fail' && item.before !== 'fail')) return 4
+  if (change.configuration?.length || change.supplementary?.length) return 3
+  if (change.relationships?.length || change.lifecycleChanged) return 2
+  return change.findings?.length ? 1 : 0
 }
 
 export function ComparePage() {
@@ -62,11 +70,14 @@ export function ComparePage() {
     at: afterParam && Number.isFinite(Date.parse(afterParam)) ? afterParam : defaults.at,
     revision: revisionParam && /^\d+$/.test(revisionParam) ? Number(revisionParam) : undefined,
   })
+  const [visible, setVisible] = useState(35)
   const comparison = useMutation({
     mutationFn: (request: ComparisonRequest) => api.call<Comparison>('/comparisons', requestJSON(request)),
+    onSuccess: () => setVisible(35),
   })
   const result = comparison.data
   const submitted = comparison.variables
+  const changes = result?.changes.toSorted((left, right) => priority(right) - priority(left))
   return <>
     <Heading title="Compare states" description="Trace configuration, topology, and evidence changes across two historical views." />
     <form className="panel compare-form" onSubmit={event => { event.preventDefault(); comparison.mutate({ before, after }) }}>
@@ -74,12 +85,12 @@ export function ComparePage() {
         <fieldset><legend>Before</legend><UTCInput name="Before observation time (UTC)" value={before.at}
           onChange={at => { if (at) setBefore({ ...before, at }) }} />
         <KnowledgeField value={before} onChange={setBefore} />
-        <div className="control-row"><ScopeFields value={before.scope} onChange={scope => setBefore({ ...before, scope })} /></div>
+        <div className="control-row"><ScopeFields value={before.scope} onChange={scope => setBefore({ ...before, scope })} includeType /></div>
         </fieldset>
         <fieldset><legend>After</legend><UTCInput name="After observation time (UTC)" value={after.at}
           onChange={at => { if (at) setAfter({ ...after, at }) }} />
         <KnowledgeField value={after} onChange={setAfter} />
-        <div className="control-row"><ScopeFields value={after.scope} onChange={scope => setAfter({ ...after, scope })} /></div>
+        <div className="control-row"><ScopeFields value={after.scope} onChange={scope => setAfter({ ...after, scope })} includeType /></div>
         </fieldset>
       </div>
       <div className="panel-actions"><button className="button button--primary" disabled={comparison.isPending}>
@@ -97,7 +108,10 @@ export function ComparePage() {
         {result.knowledgeChanged && <Badge value="Knowledge changed" tone="warn" />}
         {result.coverageChanged && <Badge value="Coverage changed" tone="warn" />}</div>
       {!result.changes.length && <Empty>No eligible differences between these views.</Empty>}
-      {result.changes.map(change => <ChangedResource key={change.resourceId} change={change} />)}
+      {changes?.slice(0, visible).map((change, i) => <ChangedResource key={change.resourceId + result.before.revision + result.after.revision + result.before.at + result.after.at}
+        change={change} initiallyOpen={i === 0} />)}
+      {changes && changes.length > visible && <div className="panel-actions"><button className="button" onClick={() => setVisible(value => value + 35)}>
+        Show more resource differences</button></div>}
     </section>}
   </>
 }

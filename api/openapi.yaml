@@ -763,12 +763,12 @@ paths:
   "/api/v1/timeline":
     get:
       operationId: listTimeline
-      summary: List normalized source observations
+      summary: List historical observations and optional investigator or system activity
       tags:
       - History
       description: >-
         Source time descending, then record ID descending. Select a range of at most 366 days and pin the returned
-        revision across pages.
+        revision across source pages. An activity filter supplies a separately bounded list on the first page.
       x-chronos-roles:
       - analyst
       - investigator
@@ -783,6 +783,7 @@ paths:
       - "$ref": "#/components/parameters/Type"
       - "$ref": "#/components/parameters/EventFrom"
       - "$ref": "#/components/parameters/EventKind"
+      - "$ref": "#/components/parameters/ActivityKind"
       - "$ref": "#/components/parameters/Resource"
       - "$ref": "#/components/parameters/EventTo"
       - "$ref": "#/components/parameters/Actor"
@@ -798,7 +799,7 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/EventPage"
+                "$ref": "#/components/schemas/TimelinePage"
         '400':
           "$ref": "#/components/responses/BadRequest"
         '401':
@@ -1961,6 +1962,20 @@ components:
       schema:
         type: string
         maxLength: 128
+    ActivityKind:
+      name: activity
+      in: query
+      description: >-
+        Add first-page activity alongside source records with all, or select one activity category alone. Activity is
+        omitted when a source category is selected. A specific activity category cannot be combined with a source category.
+        Narrow the time range to inspect entries beyond the activity cap.
+      schema:
+        type: string
+        enum:
+        - all
+        - rule_evaluation
+        - evidence_ingestion
+        - investigator_annotation
     Search:
       name: search
       in: query
@@ -2860,6 +2875,12 @@ components:
           type: integer
           format: int64
           minimum: 1
+        evaluation:
+          type: string
+          enum:
+          - reevaluated
+          - recorded
+          description: An arbitrary-selection evaluation or a result recorded at a projection boundary.
         name:
           type: string
         description:
@@ -2898,6 +2919,7 @@ components:
       - id
       - ruleId
       - version
+      - evaluation
       - name
       - description
       - severity
@@ -3673,6 +3695,55 @@ components:
       required:
       - items
       - revision
+    TimelinePage:
+      allOf:
+      - "$ref": "#/components/schemas/EventPage"
+      - type: object
+        properties:
+          activities:
+            type: array
+            maxItems: 300
+            items:
+              "$ref": "#/components/schemas/TimelineActivity"
+          activitiesTruncated:
+            type: boolean
+    TimelineActivity:
+      type: object
+      properties:
+        id:
+          type: string
+        category:
+          type: string
+          enum:
+          - rule_evaluation
+          - evidence_ingestion
+          - investigator_annotation
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        recordedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        label:
+          type: string
+        detail:
+          type: string
+        actor:
+          type: string
+        artifactId:
+          "$ref": "#/components/schemas/ID"
+        resourceId:
+          "$ref": "#/components/schemas/SHA256"
+        investigationId:
+          "$ref": "#/components/schemas/ID"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        finding:
+          "$ref": "#/components/schemas/Finding"
+      required:
+      - id
+      - category
+      - at
+      - recordedAt
+      - label
     FindingPage:
       type: object
       properties:

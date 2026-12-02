@@ -13,6 +13,7 @@ import { defaultTimes, formatClock, formatTime } from '../time'
 import type { EvidenceRecord, Graph, Selection, Snapshot, TimelineActivity } from '../types'
 
 const groups = ['configuration', 'audit', 'coverage', 'deletion', 'unsupported']
+const workspaceCategories: TimelineActivity['category'][] = ['rule_evaluation', 'evidence_ingestion', 'investigator_annotation']
 const noRecords: EvidenceRecord[] = []
 const noActivity: TimelineActivity[] = []
 
@@ -32,6 +33,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const [searchBox, setSearchBox] = useState('')
   const [search, setSearch] = useState('')
   const [activeResource, setActiveResource] = useState(query.get('resource') || '')
+  const isWorkspaceCategory = workspaceCategories.some(category => category === kind)
   const rangeInvalid = +new Date(from) >= +new Date(to) || +new Date(to) - +new Date(from) > 366 * 86400000
 
   const snapshotQuery = useEndpoint<Snapshot>(api, workspace.id, '/state' + selectionParams(selection))
@@ -40,7 +42,9 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const graph = useEndpoint<Graph>(api, workspace.id, '/topology' + selectionParams(pinned), { enabled: !auditOnly && !!snapshotQuery.data })
   const timeline = usePaged<EvidenceRecord>(
     api, workspace.id, (auditOnly ? '/events' : '/timeline') + parameters({
-      from, to, revision, knownAt: pinned.knownAt, kind: auditOnly ? undefined : kind, activity: auditOnly || kind ? undefined : 'all',
+      from, to, revision: selection.knownAt ? undefined : revision, knownAt: selection.knownAt,
+      kind: auditOnly || isWorkspaceCategory ? undefined : kind,
+      activity: auditOnly ? undefined : isWorkspaceCategory ? kind : kind ? undefined : 'all',
       actor, search, account: selection.scope?.account, region: selection.scope?.region, type: selection.scope?.type, resource: activeResource, limit: 100,
     }),
     { enabled: !rangeInvalid && (auditOnly || !!snapshotQuery.data) },
@@ -108,7 +112,11 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
       <div className="control-row scope-row">
         <ScopeFields value={selection.scope} onChange={scope => { setSelection({ ...selection, scope }); setActiveResource('') }} includeType />
         {!auditOnly && <label className="field"><span><Filter size={13} /> Category</span><select value={kind} onChange={event => setKind(event.target.value)}>
-          <option value="">All categories</option>{groups.map(group => <option key={group} value={group}>{group}</option>)}</select></label>}
+          <option value="">All categories</option>
+          <optgroup label="Source evidence">{groups.map(group => <option key={group} value={group}>{group}</option>)}</optgroup>
+          <optgroup label="Workspace activity">{workspaceCategories.map(group =>
+            <option key={group} value={group}>{group.replaceAll('_', ' ')}</option>)}</optgroup>
+        </select></label>}
         <label className="field"><span>Resource</span><select value={activeResource} onChange={event => setActiveResource(event.target.value)}>
           <option value="">All resources</option>{(state?.resources ?? []).filter(item => item.id).map(item =>
             <option key={item.id} value={item.id}>{item.name || item.key.id}</option>)}

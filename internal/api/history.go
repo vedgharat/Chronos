@@ -263,20 +263,20 @@ func eventFilter(r *http.Request, sel domain.Selection, history bool) (persisten
 	return f, err
 }
 func (s *Server) timeline(w http.ResponseWriter, r *http.Request) {
-	kind := ""
 	if strings.HasSuffix(r.URL.Path, "/events") {
-		kind = "audit"
+		s.events(w, r, "", "audit", false)
+		return
 	}
-	s.events(w, r, "", kind)
+	s.events(w, r, "", "", true)
 }
 func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	s.events(w, r, id, "")
+	s.events(w, r, id, "", false)
 }
-func (s *Server) events(w http.ResponseWriter, r *http.Request, resource, kind string) {
+func (s *Server) events(w http.ResponseWriter, r *http.Request, resource, kind string, timeline bool) {
 	sel, err := selection(r)
 	if err != nil {
 		problem(w, r, 400, err.Error())
@@ -298,19 +298,52 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, resource, kind s
 	if kind != "" {
 		f.Kind = kind
 	}
+	activity := ""
+	if timeline {
+		activity = r.URL.Query().Get("activity")
+	}
+	switch activity {
+	case "", "all":
+	case "rule_evaluation", "evidence_ingestion", "investigator_annotation":
+		if f.Kind != "" {
+			problem(w, r, 400, "choose a source category or an activity category")
+			return
+		}
+	default:
+		problem(w, r, 400, "invalid timeline activity category")
+		return
+	}
 	ws := workspaceFrom(r).ID
 	revision, err := s.db.Resolve(r.Context(), ws, sel)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	items, err := s.db.Events(r.Context(), ws, revision, f, limit+1)
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	var items []domain.Record
+	if activity == "" || activity == "all" {
+		items, err = s.db.Events(r.Context(), ws, revision, f, limit+1)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	result := pageBy(items, limit, encodeEventCursor)
 	result.Revision = &revision
+	if activity != "" && f.Kind == "" && f.BeforeTime == nil {
+		entries, truncated, err := s.db.TimelineActivities(r.Context(), ws, revision, persistence.ActivityFilter{
+			Events: f, Category: activity, KnownAt: sel.KnownAt, RevisionPinned: sel.Revision != nil,
+		}, limit)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		jsonResponse(w, 200, struct {
+			pageData[domain.Record]
+			Activities          []persistence.TimelineActivity `json:"activities"`
+			ActivitiesTruncated bool                           `json:"activitiesTruncated"`
+		}{result, entries, truncated})
+		return
+	}
 	jsonResponse(w, 200, result)
 }
 func (s *Server) event(w http.ResponseWriter, r *http.Request) {

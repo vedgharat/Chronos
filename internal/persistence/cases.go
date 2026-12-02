@@ -63,6 +63,9 @@ func (s *Store) SaveCase(ctx context.Context, ws, id, actor string, version int6
 				return err
 			}
 		}
+		if err := syncCaseAnnotations(ctx, tx, ws, actor, c); err != nil {
+			return err
+		}
 		return s.Q.WithTx(tx).AppendAudit(ctx, queries.AppendAuditParams{Workspace: ws, Actor: actor, Action: action, Target: id})
 	})
 	return c, err

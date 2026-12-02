@@ -326,6 +326,7 @@ func rebuild(ctx context.Context, tx pgx.Tx, ws string, revision int64) (int, er
 		batch.Queue(`INSERT INTO resource_identities VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, ws, resourceKey, key.Account, key.Region, key.Type)
 		for _, version := range temporal.Project(records) {
 			batch.Queue(`INSERT INTO resource_versions VALUES($1,$2,tstzrange($3,$4,'[)'),int8range($5,NULL,'[)'),$6)`, ws, resourceKey, version.From, version.Until, revision, version.State)
+			queueFindingEvaluations(batch, ws, resourceKey, revision, version.State)
 			for _, relation := range version.State.Relationships {
 				batch.Queue(`INSERT INTO relationship_versions VALUES($1,$2,$3,$4,tstzrange($5,$6,'[)'),int8range($7,NULL,'[)'),$8)`,
 					ws, resourceKey, relation.Target.Key(), relation.Type, version.From, version.Until, revision, relation)

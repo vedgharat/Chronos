@@ -151,7 +151,8 @@ export function ActivityInspector({ activity, selection }: { activity?: Timeline
       {activity.artifactId && <Link className="button" to={'/evidence/' + activity.artifactId}>Open evidence</Link>}
       {activity.investigationId && <Link className="button" to={'/investigations/' + activity.investigationId}>Open investigation</Link>}
       {activity.resourceId && <Link className="button" to={'/infrastructure' +
-        parameters({ ...paramsObject(selection), resource: activity.resourceId })}>Open infrastructure</Link>}
+        parameters({ ...paramsObject(selection), at: activity.at, revision: activity.revision ?? selection.revision,
+          knownAt: activity.revision === undefined ? selection.knownAt : undefined, resource: activity.resourceId })}>Open infrastructure</Link>}
     </div>
   </div>
 }
