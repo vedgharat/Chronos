@@ -22,10 +22,10 @@ var vectorTime = time.Date(2026, time.January, 15, 10, 0, 0, 0, time.UTC)
 
 func testMetadata() Metadata {
 	return Metadata{
-		InvestigationID: "case-1",
-		ExportedAt: vectorTime,
-		ToolVersion: "0.1.0",
-		Selection: domain.Selection{At: vectorTime},
+		InvestigationID:    "case-1",
+		ExportedAt:         vectorTime,
+		ToolVersion:        "0.1.0",
+		Selection:          domain.Selection{At: vectorTime},
 		ProjectionRevision: 2,
 	}
 }
@@ -45,11 +45,11 @@ func testInputs() []Input {
 		Bytes("report.md", []byte("# Investigation\n")),
 		{
 			ArtifactID: "artifact-1",
-			Path: "artifacts/artifact-1.json",
-			Kind: KindArtifact,
-			Source: "aws-config",
-			Size: int64(len(artifact)),
-			SHA256: hex.EncodeToString(digest[:]),
+			Path:       "artifacts/artifact-1.json",
+			Kind:       KindArtifact,
+			Source:     "aws-config",
+			Size:       int64(len(artifact)),
+			SHA256:     hex.EncodeToString(digest[:]),
 			Open: func() (io.ReadCloser, error) {
 				return io.NopCloser(bytes.NewReader(artifact)), nil
 			},
@@ -94,7 +94,7 @@ func TestVerifyAuthenticatesEveryExportedFile(t *testing.T) {
 		t.Fatalf("untrusted signing key: %v", err)
 	}
 	tests := map[string][]byte{
-		"truncated": archive[:len(archive)-512],
+		"truncated":      archive[:len(archive)-512],
 		"trailing bytes": append(bytes.Clone(archive), '\n'),
 	}
 	for name, input := range tests {
@@ -121,10 +121,10 @@ func TestSignedManifestGoldenVector(t *testing.T) {
 	if !bytes.Equal(first.Bytes(), second.Bytes()) {
 		t.Fatal("input order changed canonical archive")
 	}
-	if manifest.MerkleRoot != "MERKLE_VECTOR" {
+	if manifest.MerkleRoot != "057ec9417a4cc19cb8507bcad7e3ad22b43bef087491c5af0bdeaa59f7a0f19c" {
 		t.Errorf("Merkle root = %s", manifest.MerkleRoot)
 	}
-	if actual := hex.EncodeToString(manifest.Signature); actual != "SIGNATURE_VECTOR" {
+	if actual := hex.EncodeToString(manifest.Signature); actual != "27d26286970aec82a1fc46d8e532cb09a2a8134cb5e2b51e750beb2bc61ac792226168de8069407b262431f341d336957cf96b826e8deb0510e5df1c51e88800" {
 		t.Errorf("signature = %s", actual)
 	}
 }

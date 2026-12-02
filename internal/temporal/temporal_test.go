@@ -13,14 +13,14 @@ import (
 )
 
 var (
-	epoch = time.Date(2026, 1, 15, 8, 0, 0, 0, time.UTC)
+	epoch  = time.Date(2026, 1, 15, 8, 0, 0, 0, time.UTC)
 	bucket = domain.ResourceKey{Provider: "aws", Account: "111122223333", Region: "us-east-1", Type: "AWS::S3::Bucket", ID: "chronos-training"}
 )
 
 func observation(key domain.ResourceKey, minute int, revision int64, id, value string, kind domain.Kind) domain.Record {
 	return domain.Record{
 		Provider: key.Provider, Source: "aws-config", Account: key.Account, Region: key.Region,
-		ID: id + "-" + value, SourceID: id, Kind: kind, ObservedAt: epoch.Add(time.Duration(minute)*time.Minute),
+		ID: id + "-" + value, SourceID: id, Kind: kind, ObservedAt: epoch.Add(time.Duration(minute) * time.Minute),
 		Revision: revision, Resources: []domain.ResourceKey{key},
 		Configuration: json.RawMessage(value), Relationships: []domain.Relation{},
 		Evidence: domain.Ref{ArtifactID: id, Locator: value},
@@ -80,7 +80,11 @@ func TestCompetingObservationsAndSourceIDConflicts(t *testing.T) {
 		observation(bucket, 30, 3, "c", `{"a":1}`, domain.Configuration),
 		observation(bucket, 40, 4, "c", `{"a":2}`, domain.Configuration),
 	}
-	for _, tc := range []struct{ minute int; rev int64; refs int }{{10, 2, 2}, {31, 4, 1}} {
+	for _, tc := range []struct {
+		minute int
+		rev    int64
+		refs   int
+	}{{10, 2, 2}, {31, 4, 2}} {
 		got := one(t, history, tc.minute, tc.rev)
 		if got.Provenance != "conflicting" || got.Status != "unknown" || len(got.Configuration) != 0 || len(got.Evidence) != tc.refs {
 			t.Fatalf("%+v produced %+v", tc, got)

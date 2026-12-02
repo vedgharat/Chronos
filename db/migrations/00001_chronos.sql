@@ -69,6 +69,7 @@ CREATE TABLE evidence_records (
   observed_at timestamptz,
   revision bigint NOT NULL,
   resource_key text NOT NULL,
+  resource_keys text[] NOT NULL,
   fingerprint text NOT NULL,
   artifact_id text NOT NULL,
   body jsonb NOT NULL,
@@ -77,6 +78,8 @@ CREATE TABLE evidence_records (
   FOREIGN KEY (workspace,artifact_id) REFERENCES artifacts(workspace,id),
   UNIQUE (workspace,provider,source,account,region,source_id,fingerprint)
 );
+CREATE INDEX evidence_revision ON evidence_records(workspace,revision,kind);
+CREATE INDEX audit_resources ON evidence_records USING gin(resource_keys) WHERE kind='audit';
 CREATE INDEX observations_by_key ON evidence_records(workspace,resource_key,observed_at,revision)
   WHERE kind IN ('configuration','deletion');
 CREATE INDEX record_timeline ON evidence_records(workspace,observed_at DESC,id DESC)

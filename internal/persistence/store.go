@@ -20,14 +20,14 @@ import (
 
 var (
 	ErrNotFound = errors.New("record not found")
-	ErrLimit = errors.New("query exceeded its result limit; narrow the scope")
+	ErrLimit    = errors.New("query exceeded its result limit; narrow the scope")
 	ErrRevision = errors.New("knowledge revision is out of range")
 	ErrConflict = errors.New("a newer version exists")
 )
 
 type Store struct {
 	Pool *pgxpool.Pool
-	Q *queries.Queries
+	Q    *queries.Queries
 }
 
 func Open(ctx context.Context, dsn string) (*Store, error) {
@@ -92,21 +92,21 @@ func (s *Store) Migrate(ctx context.Context) error {
 }
 
 func (s *Store) EnsureWorkspace(ctx context.Context, id, name string, demo bool) error {
-	_, err := s.Pool.Exec(ctx, `INSERT INTO workspaces(id,name,demo) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, id,name,demo)
+	_, err := s.Pool.Exec(ctx, `INSERT INTO workspaces(id,name,demo) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, id, name, demo)
 	return err
 }
 
 func (s *Store) Audit(ctx context.Context, ws, actor, action, target string) error {
-	return s.Q.AppendAudit(ctx, queries.AppendAuditParams{Workspace:ws,Actor:actor,Action:action,Target:target})
+	return s.Q.AppendAudit(ctx, queries.AppendAuditParams{Workspace: ws, Actor: actor, Action: action, Target: target})
 }
 
 func (s *Store) PublishTime(ctx context.Context, ws string) error {
-	return pgx.BeginFunc(ctx,s.Pool,func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := s.Q.WithTx(tx)
-		if _, err := q.LockWorkspaceRevision(ctx,ws); err != nil {
+		if _, err := q.LockWorkspaceRevision(ctx, ws); err != nil {
 			return err
 		}
-		return q.PublishKnowledgeTime(ctx,ws)
+		return q.PublishKnowledgeTime(ctx, ws)
 	})
 }
 

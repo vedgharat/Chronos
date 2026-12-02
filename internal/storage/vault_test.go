@@ -13,7 +13,7 @@ import (
 )
 
 func TestVaultPreservesGzipAndPublishesOneConcurrentObject(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "vault")
 	vault, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestVaultPreservesGzipAndPublishesOneConcurrentObject(t *testing.T) {
 }
 
 func TestVaultLimitAndIntegrity(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "vault")
 	vault, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestVaultLimitAndIntegrity(t *testing.T) {
 }
 
 func TestVaultRejectsInvalidNamesAndSymlinkObjects(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "vault")
 	vault, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
