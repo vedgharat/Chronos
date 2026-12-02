@@ -66,3 +66,25 @@ func TestResourceRecordingGapDoesNotAffectOtherResources(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceOnlyCoverageMarkerCreatesUnknownState(t *testing.T) {
+	records := []domain.Record{coverage(15, 1, "resource_not_recorded", &bucket)}
+	versions := Project(records)
+	for _, tc := range []struct {
+		minute   int
+		evidence int
+	}{{0, 0}, {15, 1}, {20, 1}} {
+		at := epoch.Add(time.Duration(tc.minute) * time.Minute)
+		want := Replay(records, at, 1)
+		got := read(versions, at)
+		if len(want) != 1 || len(got) != 1 {
+			t.Fatalf("a known identity disappeared: replay=%+v, materialized=%+v", want, got)
+		}
+		for _, state := range []domain.ResourceState{want[0], got[0]} {
+			have := WithCoverage(state, CoverageAt(records, at, 1))
+			if have.Status != "unknown" || len(have.Configuration) != 0 || len(have.Evidence) != tc.evidence {
+				t.Fatalf("time=%s incorrect unknown: %+v", at, have)
+			}
+		}
+	}
+}
