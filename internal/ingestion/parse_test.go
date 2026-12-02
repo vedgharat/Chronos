@@ -199,3 +199,18 @@ func TestDemoFixturesHaveExpectedRecordKinds(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkConfigFixture(b *testing.B) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "fixtures", "01-base-config.json"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	reader := bytes.NewReader(data)
+	b.SetBytes(int64(len(data)))
+	for b.Loop() {
+		reader.Reset(data)
+		if err := Parse(b.Context(), reader, "identity", func(Item) error { return nil }); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -18,10 +18,17 @@ var Minimum = time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC)
 func Instant(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
 
 func stateObservation(r domain.Record) bool {
-	if r.Kind != domain.Configuration && r.Kind != domain.Deletion {
-		return false
-	}
-	return len(r.Resources) > 0 && r.Resources[0].ID != "" && !r.ObservedAt.IsZero()
+	return (r.Kind == domain.Configuration || r.Kind == domain.Deletion) && r.Outcome != "failed" && scoped(r)
+}
+
+func scoped(r domain.Record) bool {
+	return len(r.Resources) == 1 && r.Resources[0].ID != "" && !r.ObservedAt.IsZero()
+}
+
+// IdentifiesResource reports whether the record belongs in a resource's
+// history. A not-recorded marker establishes an identity and a coverage limit.
+func IdentifiesResource(r domain.Record) bool {
+	return stateObservation(r) || r.Kind == domain.Coverage && r.Status == "resource_not_recorded" && scoped(r)
 }
 
 type sourceIdentity struct {
@@ -47,7 +54,7 @@ type identityVersions struct {
 func indexSources(records []domain.Record, revision *int64) identityIndex {
 	index := make(identityIndex)
 	for _, record := range records {
-		if record.SourceID == "" || revision != nil && record.Revision > *revision {
+		if record.Kind == domain.Unsupported || record.SourceID == "" || revision != nil && record.Revision > *revision {
 			continue
 		}
 		key := identity(record)

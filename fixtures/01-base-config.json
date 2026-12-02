@@ -271,7 +271,7 @@
       }
     },
     {
-      "version": "1.3",
+      "version": "1.2",
       "awsAccountId": "111122223333",
       "awsRegion": "us-east-1",
       "configurationItemCaptureTime": "2026-01-15T11:00:00Z",
@@ -303,7 +303,7 @@
       ]
     },
     {
-      "version": "1.3",
+      "version": "1.2",
       "awsAccountId": "111122223333",
       "awsRegion": "us-east-1",
       "configurationItemCaptureTime": "2026-01-15T13:00:00Z",

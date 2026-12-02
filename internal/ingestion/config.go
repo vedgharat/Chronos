@@ -133,7 +133,7 @@ func recorderStatus(rec *domain.Record, o object) (string, string) {
 	rec.Name = o.str("name")
 	arnText := o.str("arn")
 	value, ok := parseARN(arnText)
-	if !ok || value.service != "config" || !strings.HasPrefix(value.resource, "configuration-recorder/") ||
+	if !ok || !validIdentifier(arnText, 1000) || value.service != "config" || !strings.HasPrefix(value.resource, "configuration-recorder/") ||
 		!validAccount(value.account) || normalizeRegion(value.region) == "" {
 		return Unsupported, "recorder status needs a scoped AWS Config recorder ARN"
 	}

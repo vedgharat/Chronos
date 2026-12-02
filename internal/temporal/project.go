@@ -20,20 +20,28 @@ type Version struct {
 func Project(records []domain.Record) []Version {
 	index := indexSources(records, nil)
 	byKey := make(map[string][]domain.Record)
+	identities := make(map[string]domain.ResourceKey)
 	for _, record := range records {
-		if stateObservation(record) {
+		if IdentifiesResource(record) {
 			key := record.Resources[0].Key()
-			byKey[key] = append(byKey[key], record)
+			identities[key] = record.Resources[0]
+			if stateObservation(record) {
+				byKey[key] = append(byKey[key], record)
+			}
 		}
 	}
-	keys := make([]string, 0, len(byKey))
-	for key := range byKey {
+	keys := make([]string, 0, len(identities))
+	for key := range identities {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
 	versions := make([]Version, 0, len(records)+len(keys))
 	for _, key := range keys {
-		versions = append(versions, projectResource(byKey[key], index)...)
+		if records := byKey[key]; len(records) > 0 {
+			versions = append(versions, projectResource(records, index)...)
+		} else {
+			versions = append(versions, Version{From: Minimum, State: unknown(identities[key])})
+		}
 	}
 	return versions
 }

@@ -19,6 +19,9 @@ func cloudTrail(rec *domain.Record, o object) (string, string) {
 		rec.Account = account
 	}
 	if !supportedVersion(rec.SchemaVersion) {
+		if !validIdentifier(rec.SourceID, 256) {
+			rec.SourceID = ""
+		}
 		return Unsupported, "unsupported CloudTrail schema version"
 	}
 	if !validIdentifier(rec.SourceID, 256) || !validIdentifier(rec.Operation, 256) || rec.ObservedAt.IsZero() {

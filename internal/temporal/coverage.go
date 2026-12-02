@@ -75,9 +75,11 @@ func CoverageAt(records []domain.Record, at time.Time, revision int64) []domain.
 				i++
 			}
 			if gap(item.Status) {
-				item.GapAt = &instant
-				item.GapEvidence = evidenceRefs(refs)
-				item.GapUntil = nil
+				if item.GapAt == nil || item.GapUntil != nil {
+					item.GapAt = &instant
+					item.GapEvidence = evidenceRefs(refs)
+					item.GapUntil = nil
+				}
 			} else if item.Status == "recording" && item.GapAt != nil && item.GapUntil == nil {
 				item.GapUntil = &instant
 			}
@@ -90,7 +92,7 @@ func CoverageAt(records []domain.Record, at time.Time, revision int64) []domain.
 // WithCoverage invalidates extrapolation through a known recording gap.
 // An exact capture still speaks for its own instant during incomplete recording.
 func WithCoverage(state domain.ResourceState, coverage []domain.CoverageState) domain.ResourceState {
-	if state.Provenance != "last_known" {
+	if state.Provenance != "last_known" && state.Provenance != "unknown" {
 		return state
 	}
 	var supporting []domain.Ref
@@ -100,6 +102,9 @@ func WithCoverage(state domain.ResourceState, coverage []domain.CoverageState) d
 			continue
 		}
 		if item.Resource != nil && *item.Resource != state.Key {
+			continue
+		}
+		if state.Provenance == "unknown" && item.Resource == nil {
 			continue
 		}
 		ongoing := gap(item.Status)

@@ -119,3 +119,22 @@ func TestVaultRejectsInvalidNamesAndSymlinkObjects(t *testing.T) {
 		t.Error("opened a symlink as evidence")
 	}
 }
+
+func BenchmarkVaultVerify4MiB(b *testing.B) {
+	vault, err := Open(filepath.Join(b.TempDir(), "vault"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer vault.Close()
+	data := make([]byte, 4<<20)
+	blob, err := vault.Put(b.Context(), bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(data)))
+	for b.Loop() {
+		if err := vault.Verify(b.Context(), blob.Hash); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

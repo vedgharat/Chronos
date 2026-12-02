@@ -14,7 +14,7 @@ func Replay(records []domain.Record, at time.Time, revision int64) []domain.Reso
 	index := indexSources(records, &revision)
 	byResource := make(map[string]*replayResource)
 	for _, record := range records {
-		if record.Revision > revision || !stateObservation(record) {
+		if record.Revision > revision || !IdentifiesResource(record) {
 			continue
 		}
 		key := record.Resources[0]
@@ -22,6 +22,9 @@ func Replay(records []domain.Record, at time.Time, revision int64) []domain.Reso
 		if !exists {
 			resource = &replayResource{key: key, captures: make(map[time.Time][]domain.Record)}
 			byResource[key.Key()] = resource
+		}
+		if !stateObservation(record) {
+			continue
 		}
 		sourceAt := Instant(record.ObservedAt)
 		if sourceAt.After(at) {
