@@ -31,7 +31,29 @@ The database benchmark accepts 1,000–100,000 observations. Each experiment use
 
 The 10,000-observation full pipeline ran one 1.58 s iteration with the 250 ms benchmark target. The read measurements used 12 to 21 samples per operation. The late evidence measurements used 45 and 74 samples. The machine also ran development work. These measurements are exploratory and give no scaling trend between the two workload sizes.
 
-At 10,000 observations the measured Go allocations were approximately 298 MB per complete pipeline iteration, 198 MB per normalized publication, 40 MB per duplicate publication, 1.11 MB per point-in-time read and 6.14 MB per two-snapshot comparison. These are cumulative allocation counts and size metrics from `-benchmem`. Peak resident memory, evidence-vault size and operating-system page cache use remain unmeasured. PostgreSQL size is the database's allocated size delta, including indexes and multiple retained knowledge versions. A 100,000 or 1,000,000 observation database workload remains unmeasured.
+At 10,000 observations the measured Go allocations were approximately 298 MB per complete pipeline iteration, 198 MB per normalized publication, 40 MB per duplicate publication, 1.11 MB per point-in-time read and 6.14 MB per two-snapshot comparison. These are cumulative allocation counts and size metrics from `-benchmem`. Peak resident memory, evidence-vault size and operating-system page cache use remain unmeasured. PostgreSQL size is the database's allocated size delta, including indexes and multiple retained knowledge versions. A 1,000,000 observation database workload remains unmeasured.
+
+## 100,000-observation run
+
+This separate experiment used 400 resources, four 25,000-record initial batches, and one measured iteration per operation. Repeated synthetic minute slots received distinct millisecond timestamps. The first attempts hit PostgreSQL's 60-second statement timeout during conflict detection in a single 100,000-record publication. The storage path now groups large batches in one workspace scan and checks only the eligible incoming identities for small batches. The regression suite verifies that both paths preserve collisions and earlier knowledge.
+
+```sh
+CHRONOS_BENCH_OBSERVATIONS=100000 go test ./integration -v -run '^$' \
+  -bench '^BenchmarkPostgres$' -benchtime=1x -benchmem
+```
+
+| Operation | One observed sample |
+| --- | ---: |
+| One 100,000-record normalized publication | 14.32 s · 6,983 observations/s |
+| Duplicate publication at 100,000 records | 12.04 s · 8,304 observations/s |
+| Full upload and worker pipeline at 10,000 records | 1.58 s · 6,325 observations/s |
+| Current point selection on the 100,000-record history | 171.90 ms |
+| Earlier knowledge selection | 71.97 ms |
+| Two-snapshot comparison | 205.61 ms |
+| Late single-resource publication | 60.60 ms |
+| Database growth after the initial four batches | 610,659,152 bytes |
+
+The large publication allocated 1.93 GB cumulatively during the measured iteration. Peak resident memory was unmeasured. The 100,000-record figures are individual samples and give no latency distribution. Other local work, including a browser check, ran during the experiment. The 1,000/10,000 section reports the repeated latency measurements.
 
 ### Query plans
 

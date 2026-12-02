@@ -6,7 +6,7 @@ Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.1
 
 | Requirement | Evidence |
 | --- | --- |
-| Fresh build and local startup | Native Go and Vite production builds, private PostgreSQL startup and the documented native demo seed |
+| Fresh build and local startup | Native Go and Vite production builds, private PostgreSQL startup, a fresh-copy build with cached dependencies and network disabled, and the documented native demo seed |
 | Migrations | Fresh database migration, scoped coverage upgrade and previous-knowledge retention exercised against PostgreSQL |
 | CloudTrail and AWS Config ingestion | Real parser and worker tests, API imports and six embedded demo artifacts |
 | Exact bytes and duplicate provenance | Vault tests, API byte-for-byte original download and PostgreSQL occurrence rows for repeated evidence |
@@ -30,9 +30,9 @@ Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.1
 ## Focused results
 
 - The Go fuzz runs completed 304,181 intake cases, 307,626 temporal cases, 95,864 manifest cases and 268,225 archive verification cases in the recorded short runs.
-- The Playwright flow selected earlier and later states, inspected original evidence, queued a signed export, verified the bundle locally and rejected a modified copy. The flow also checked that the browser made no cross-origin requests.
+- The CLI seed imported six artifacts. At 10:15 UTC, revision 2 used the 09:00 capture and revision 6 used the late 10:00 capture. The CLI verified six signed entries totaling 97,029 bytes in a separate case export. The Playwright flow selected earlier and later states, inspected original evidence, queued a signed export, verified the bundle locally and rejected a modified copy. The flow also checked that the browser made no cross-origin requests.
 - Go's public vulnerability check and the npm advisory check reported zero vulnerabilities. Gitleaks reported no leaks. The Trivy filesystem run reported zero high/critical findings in the dependency, Dockerfile and secret scans it performed.
-- [1,000 and 10,000 observation experiments, query plans and the replay comparison](algorithms/database-benchmarks.md) and [parser and vault microbenchmarks](algorithms/intake-measurements.md) report measured results and exact parameters.
+- [1,000, 10,000 and 100,000 observation experiments, query plans and the replay comparison](algorithms/database-benchmarks.md) and [parser and vault microbenchmarks](algorithms/intake-measurements.md) report measured results and exact parameters.
 
 ## Reproduce core checks
 
