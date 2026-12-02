@@ -3,7 +3,7 @@ import { ArrowRight, CalendarClock, CircleAlert, FolderPlus } from 'lucide-react
 import { items, parameters, selectionParams, useEndpoint, usePaged } from '../api'
 import { useWorkbench } from '../context'
 import { formatTime } from '../time'
-import type { Correlation, CoverageState, EvidenceRecord, Finding, Page, ResourceState, Selection } from '../types'
+import type { Correlation, CoverageState, EvidenceRecord, Finding, Page, ResourceState, Selection, TimelineActivity } from '../types'
 import { Badge, Empty, EvidenceLinks, JsonView, PanelTitle, QueryFeedback, label } from './ui'
 
 export function ResourceInspector({ state, id, selection, full }: {
@@ -128,4 +128,30 @@ export function Coverage({ rows }: { rows: CoverageState[] }) {
         </div><Badge value={row.status} />
       </li>)}</ul>}
   </section>
+}
+
+export function ActivityInspector({ activity, selection }: { activity?: TimelineActivity; selection: Selection }) {
+  if (!activity) return <Empty>Select an eligible workspace activity to inspect its details.</Empty>
+  return <div className="inspector">
+    <div className="inspector__heading"><span className="resource-type">Workspace activity</span><h3>{activity.label}</h3>
+      <Badge value={activity.category} tone="info" /></div>
+    <dl className="facts">
+      <div><dt>Activity time</dt><dd>{formatTime(activity.at)}</dd></div>
+      <div><dt>Recorded time</dt><dd>{formatTime(activity.recordedAt)}</dd></div>
+      {activity.revision !== undefined && <div><dt>Knowledge revision</dt><dd className="mono">{activity.revision}</dd></div>}
+      {activity.actor && <div><dt>Actor</dt><dd className="mono">{activity.actor}</dd></div>}
+    </dl>
+    {activity.detail && <p className="preserve-lines">{activity.detail}</p>}
+    {activity.finding && <div className="inspector-group"><h4>Historical rule evaluation</h4>
+      <div className="actions"><Badge value={activity.finding.outcome} /><Badge value={activity.finding.provenance} />
+        <Badge value={activity.finding.evaluation ?? 'recorded'} tone="info" /></div>
+      <p>{activity.finding.detail}</p><EvidenceLinks evidence={activity.finding.evidence} />
+    </div>}
+    <div className="actions">
+      {activity.artifactId && <Link className="button" to={'/evidence/' + activity.artifactId}>Open evidence</Link>}
+      {activity.investigationId && <Link className="button" to={'/investigations/' + activity.investigationId}>Open investigation</Link>}
+      {activity.resourceId && <Link className="button" to={'/infrastructure' +
+        parameters({ ...paramsObject(selection), resource: activity.resourceId })}>Open infrastructure</Link>}
+    </div>
+  </div>
 }

@@ -1,27 +1,36 @@
 import { scaleUtc, select, utcFormat, zoom, zoomIdentity, type ZoomTransform } from 'd3'
 import { Minus, Plus, ScanLine } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import type { EvidenceRecord } from '../types'
+import type { EvidenceRecord, TimelineActivity } from '../types'
 import { formatTime } from '../time'
 
-const height = 210
-const lanes = [
+const baseLanes = [
   { name: 'Configuration', kinds: ['configuration', 'deletion'], color: '--timeline-config' },
   { name: 'Audit activity', kinds: ['audit'], color: '--timeline-audit' },
   { name: 'Recording status', kinds: ['coverage'], color: '--timeline-coverage' },
   { name: 'Unsupported', kinds: ['unsupported'], color: '--muted' },
 ]
+const activityLane = {
+  name: 'Workspace activity', kinds: ['rule_evaluation', 'evidence_ingestion', 'investigator_annotation'], color: '--timeline-workspace',
+}
 const top = 39
 const laneHeight = 33
 
-export function TimelineChart({ records, from, to, at, onSelect, onTime }: {
-  records: EvidenceRecord[]; from: string; to: string; at: string;
-  onSelect: (record: EvidenceRecord) => void; onTime: (value: string) => void;
+export function TimelineChart({ records, activities, from, to, at, onSelect, onActivity, onTime }: {
+  records: EvidenceRecord[]; activities: TimelineActivity[]; from: string; to: string; at: string;
+  onSelect: (record: EvidenceRecord) => void; onActivity: (activity: TimelineActivity) => void; onTime: (value: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [width, setWidth] = useState(900)
   const [transform, setTransform] = useState<ZoomTransform>(zoomIdentity)
-  const left = width < 545 ? 111 : 155
+  const hasActivities = activities.length > 0
+  const lanes = useMemo(() => hasActivities ? [...baseLanes, activityLane] : baseLanes, [hasActivities])
+  const height = 210 + (hasActivities ? laneHeight : 0)
+  const points = useMemo(() => [
+    ...records.map(record => ({ kind: record.kind, at: record.observedAt, record, activity: undefined })),
+    ...activities.map(activity => ({ kind: activity.category, at: activity.at, record: undefined, activity })),
+  ], [records, activities])
+  const left = width < 545 ? 115 : 155
   const right = width - 26
   const scale = useMemo(() => scaleUtc().domain([new Date(from), new Date(to)]).range([left, right]), [from, to, left, right])
   const scaleAt = transform.rescaleX(scale)
@@ -29,7 +38,7 @@ export function TimelineChart({ records, from, to, at, onSelect, onTime }: {
     .scaleExtent([1, 80]).extent([[left, top], [right, height - 16]])
     .translateExtent([[left, top], [right, height - 16]])
     .filter(event => event.type !== 'wheel' || event.ctrlKey)
-    .on('zoom', ({ transform }: { transform: ZoomTransform }) => setTransform(transform)), [left, right])
+    .on('zoom', ({ transform }: { transform: ZoomTransform }) => setTransform(transform)), [height, left, right])
 
   useEffect(() => {
     const element = canvas.current
@@ -82,9 +91,9 @@ export function TimelineChart({ records, from, to, at, onSelect, onTime }: {
       context.stroke()
     }
     const markers = new Map<string, { x: number; lane: number; count: number }>()
-    for (const event of records) {
+    for (const event of points) {
       const lane = lanes.findIndex(candidate => candidate.kinds.includes(event.kind))
-      const x = scaleAt(new Date(event.observedAt))
+      const x = scaleAt(new Date(event.at))
       if (lane < 0 || x < left || x > right || !Number.isFinite(x)) continue
       const key = `${Math.floor(x / 7)}:${lane}`
       const previous = markers.get(key)
@@ -117,24 +126,25 @@ export function TimelineChart({ records, from, to, at, onSelect, onTime }: {
       context.closePath()
       context.fill()
     }
-  }, [scaleAt, at, left, records, right, width])
+  }, [scaleAt, at, height, lanes, left, points, right, width])
 
   function selectPosition(event: MouseEvent<HTMLCanvasElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     const x = event.clientX - box.left
     const lane = Math.floor((event.clientY - box.top - top) / laneHeight)
     if (x < left || x > right) return
-    let closest: EvidenceRecord | undefined
+    let closest: typeof points[number] | undefined
     let distance = 10
     const laneInfo = lanes[lane]
     if (laneInfo) {
-      for (const event of records) {
+      for (const event of points) {
         if (!laneInfo.kinds.includes(event.kind)) continue
-        const delta = Math.abs(scaleAt(new Date(event.observedAt)) - x)
+        const delta = Math.abs(scaleAt(new Date(event.at)) - x)
         if (delta < distance) { distance = delta; closest = event }
       }
     }
-    if (closest) onSelect(closest)
+    if (closest?.record) onSelect(closest.record)
+    else if (closest?.activity) onActivity(closest.activity)
     else onTime(scaleAt.invert(x).toISOString())
   }
 
@@ -155,7 +165,7 @@ export function TimelineChart({ records, from, to, at, onSelect, onTime }: {
 
   return <>
     <div className="chart-controls">
-      <span>{records.length} loaded {records.length === 1 ? 'record' : 'records'}</span>
+      <span>{records.length} loaded source {records.length === 1 ? 'record' : 'records'}{hasActivities && ' · ' + activities.length + ' workspace activities'}</span>
       <div className="actions">
         <button className="icon-button" type="button" aria-label="Zoom out timeline" title="Zoom out timeline" onClick={() => resize(1 / 1.6)}><Minus size={15} /></button>
         <button className="icon-button" type="button" aria-label="Zoom in timeline" title="Zoom in timeline" onClick={() => resize(1.6)}><Plus size={15} /></button>

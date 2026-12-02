@@ -26,6 +26,11 @@ type configuration struct {
 	sessionFile string
 }
 
+type savedSession struct {
+	Origin string `json:"origin"`
+	Token  string `json:"token"`
+}
+
 type remote struct {
 	base      *url.URL
 	client    *http.Client
@@ -49,7 +54,11 @@ func (c *configuration) remote(useToken bool) (*remote, error) {
 		if r.token == "" {
 			b, err := readPrivate(c.sessionFile, 256)
 			if err == nil {
-				r.token = strings.TrimSpace(string(b))
+				var session savedSession
+				if err := json.Unmarshal(b, &session); err != nil || session.Origin != r.origin() {
+					return nil, errors.New("the saved session is for another origin or requires a new login")
+				}
+				r.token = session.Token
 			}
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				return nil, err
@@ -60,6 +69,16 @@ func (c *configuration) remote(useToken bool) (*remote, error) {
 		}
 	}
 	return r, nil
+}
+func (r *remote) origin() string {
+	return strings.ToLower(r.base.Scheme + "://" + r.base.Host)
+}
+func (r *remote) saveSession(path, token string) error {
+	payload, err := json.Marshal(savedSession{Origin: r.origin(), Token: token})
+	if err != nil {
+		return err
+	}
+	return savePrivate(path, payload)
 }
 func readPrivate(path string, limit int64) ([]byte, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)

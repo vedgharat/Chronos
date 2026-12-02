@@ -27,6 +27,7 @@
   --timeline-config: #edaf66;
   --timeline-audit: #83d0bb;
   --timeline-coverage: #bc9aef;
+  --timeline-workspace: #90b4f4;
   --graph-node: #b8c5de;
   --graph-edge: #777f93;
   --shadow: 0 12px 38px #090a0d40;
@@ -57,6 +58,7 @@
   --timeline-config: #a46215;
   --timeline-audit: #167762;
   --timeline-coverage: #7347b1;
+  --timeline-workspace: #315fa9;
   --graph-node: #526384;
   --graph-edge: #6b7486;
   --shadow: 0 12px 38px #38446a12;

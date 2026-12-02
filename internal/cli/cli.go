@@ -89,7 +89,7 @@ func (c *configuration) authCommand() *cobra.Command {
 				if len(token) != 64 {
 					return errors.New("server did not issue a CLI session")
 				}
-				if err := savePrivate(c.sessionFile, []byte(token+"\n")); err != nil {
+				if err := r.saveSession(c.sessionFile, token); err != nil {
 					return err
 				}
 				delete(identity, "csrf")

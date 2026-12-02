@@ -14,6 +14,8 @@ export interface Page<T> {
   items: T[]
   nextCursor?: string
   revision?: number
+  activities?: TimelineActivity[]
+  activitiesTruncated?: boolean
 }
 export interface Scope { account?: string; region?: string; type?: string }
 export interface Selection {
@@ -175,6 +177,7 @@ export interface Finding {
   requiredAttributes: string[]
   documentation: string
   remediation: string
+  evaluation?: 'recorded' | 'reevaluated'
 }
 export interface ComparisonRequest { before: Selection; after: Selection }
 export interface Note { at: string; text: string }
@@ -238,4 +241,19 @@ export interface Comparison {
   knowledgeChanged: boolean
   coverageChanged: boolean
   changes: ResourceChange[]
+}
+
+export interface TimelineActivity {
+  id: string
+  category: 'rule_evaluation' | 'evidence_ingestion' | 'investigator_annotation'
+  at: string
+  recordedAt: string
+  label: string
+  detail?: string
+  actor?: string
+  artifactId?: string
+  resourceId?: string
+  investigationId?: string
+  revision?: number
+  finding?: Finding
 }

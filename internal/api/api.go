@@ -39,12 +39,14 @@ type Options struct {
 }
 
 type Server struct {
-	db       *persistence.Store
-	jobs     *jobs.Queue
-	auth     *auth.Service
-	options  Options
-	metrics  *prometheus.Registry
-	duration *prometheus.HistogramVec
+	authAttempts authBudget
+	heavySlots   chan struct{}
+	db           *persistence.Store
+	jobs         *jobs.Queue
+	auth         *auth.Service
+	options      Options
+	metrics      *prometheus.Registry
+	duration     *prometheus.HistogramVec
 }
 
 func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, http.Handler, error) {
@@ -52,7 +54,7 @@ func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, htt
 	if err != nil || origin.Host == "" || (origin.Scheme != "http" && origin.Scheme != "https") || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" || origin.User != nil {
 		return nil, nil, errors.New("invalid Chronos HTTP origin")
 	}
-	server := &Server{db: db, jobs: jobs, auth: auth.New(db), options: options, metrics: prometheus.NewRegistry()}
+	server := &Server{db: db, jobs: jobs, auth: auth.New(db), options: options, metrics: prometheus.NewRegistry(), heavySlots: make(chan struct{}, 4)}
 	server.duration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name: "chronos_http_request_seconds", Help: "HTTP request duration by route and status class.", Buckets: prometheus.DefBuckets,
 	}, []string{"route", "status"})
@@ -79,9 +81,9 @@ func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, htt
 		r.Use(guard.Handler)
 		r.Use(server.requestTimeout)
 		r.Get("/bootstrap", server.bootstrap)
-		r.Post("/session", server.login)
-		r.Post("/session/enroll", server.enroll)
-		r.Post("/session/demo", server.demoSession)
+		r.With(server.limitedAuth).Post("/session", server.login)
+		r.With(server.limitedAuth).Post("/session/enroll", server.enroll)
+		r.With(server.limitedAuth).Post("/session/demo", server.demoSession)
 		r.Group(func(r chi.Router) {
 			r.Use(server.authenticate)
 			r.Get("/session", server.session)
@@ -90,19 +92,19 @@ func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, htt
 			r.Group(func(r chi.Router) {
 				r.Use(server.workspace)
 				r.Get("/accounts", server.accounts)
-				r.Get("/overview", server.overview)
+				r.With(server.expensive).Get("/overview", server.overview)
 				r.Get("/revisions", server.revisions)
-				r.Get("/state", server.state)
-				r.Get("/resources", server.state)
+				r.With(server.expensive).Get("/state", server.state)
+				r.With(server.expensive).Get("/resources", server.state)
 				r.Get("/resources/{id}", server.resource)
 				r.Get("/resources/{id}/history", server.history)
 				r.Get("/resources/{id}/correlations", server.correlations)
-				r.Get("/topology", server.topology)
-				r.Get("/timeline", server.timeline)
-				r.Get("/events", server.timeline)
+				r.With(server.expensive).Get("/topology", server.topology)
+				r.With(server.expensive).Get("/timeline", server.timeline)
+				r.With(server.expensive).Get("/events", server.timeline)
 				r.Get("/events/{id}", server.event)
-				r.Post("/comparisons", server.comparison)
-				r.Get("/findings", server.findings)
+				r.With(server.expensive).Post("/comparisons", server.comparison)
+				r.With(server.expensive).Get("/findings", server.findings)
 				r.Get("/findings/{id}", server.finding)
 				r.Get("/coverage", server.coverage)
 				r.Get("/imports", server.artifacts)
@@ -112,16 +114,16 @@ func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, htt
 				r.Get("/evidence", server.artifacts)
 				r.Get("/evidence/{id}", server.artifact)
 				r.Get("/evidence/{id}/records", server.occurrences)
-				r.With(requireWrite).Get("/evidence/{id}/original", server.original)
+				r.With(requireWrite, server.expensive).Get("/evidence/{id}/original", server.original)
 				r.With(requireWrite).Post("/evidence/{id}/verify", server.verifyEvidence)
 				r.Get("/investigations", server.cases)
 				r.Get("/investigations/{id}", server.caseDetails)
 				r.With(requireWrite).Post("/investigations", server.createCase)
 				r.With(requireWrite).Patch("/investigations/{id}", server.updateCase)
 				r.Get("/investigations/{id}/exports", server.caseExports)
-				r.With(requireWrite).Post("/investigations/{id}/exports", server.createExport)
+				r.With(requireWrite, server.expensive).Post("/investigations/{id}/exports", server.createExport)
 				r.Get("/exports/{id}", server.export)
-				r.With(requireWrite).Get("/exports/{id}/bundle", server.bundle)
+				r.With(requireWrite, server.expensive).Get("/exports/{id}/bundle", server.bundle)
 				r.With(requireAdmin).Get("/audit", server.auditLog)
 				r.With(requireAdmin).Post("/members", server.addMember)
 			})

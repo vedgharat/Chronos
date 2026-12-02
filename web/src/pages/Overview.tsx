@@ -94,7 +94,8 @@ export function FindingsPage() {
       <section className="panel content-panel">
         <PanelTitle title="Finding details" />
         {finding ? <div className="inspector"><h3>{finding.name}</h3><div className="actions">
-          <Badge value={finding.outcome} /><Badge value={finding.severity} /><Badge value={finding.provenance} /></div>
+          <Badge value={finding.outcome} /><Badge value={finding.severity} /><Badge value={finding.provenance} />
+          {finding.evaluation && <Badge value={finding.evaluation} tone="info" />}</div>
           <p>{finding.detail}</p>
           <div className="inspector-group"><h4>Description</h4><p>{finding.description}</p>
             <span className="mono">{finding.ruleId} · v{finding.version}</span></div>

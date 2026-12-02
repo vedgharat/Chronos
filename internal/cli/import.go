@@ -144,7 +144,7 @@ func (c *configuration) demoCommand() *cobra.Command {
 		if len(r.token) != 64 {
 			return errors.New("server did not issue a demonstration session")
 		}
-		if err := savePrivate(c.sessionFile, []byte(r.token+"\n")); err != nil {
+		if err := r.saveSession(c.sessionFile, r.token); err != nil {
 			return err
 		}
 		var completed struct {

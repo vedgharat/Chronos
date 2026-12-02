@@ -83,14 +83,26 @@ func (s *Server) saveCase(w http.ResponseWriter, r *http.Request, id string, ver
 			}
 		}
 	}
-	rev, err := s.db.Resolve(r.Context(), ws, input.Selection)
-	if err != nil {
+	selections := []*domain.Selection{&input.Selection}
+	for i := range input.Comparisons {
+		comparison := &input.Comparisons[i]
+		selections = append(selections, &comparison.Before, &comparison.After)
+	}
+	if err := s.pinLatest(r, ws, selections...); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	input.Selection.At = input.Selection.At.UTC()
-	input.Selection.KnownAt = nil
-	input.Selection.Revision = &rev
+	for _, sel := range selections {
+		rev, err := s.db.Resolve(r.Context(), ws, *sel)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		sel.At = sel.At.UTC()
+		sel.KnownAt = nil
+		sel.Revision = &rev
+	}
+	rev := *input.Selection.Revision
 	if input.From != nil {
 		from := input.From.UTC()
 		if from.Year() < 1970 || input.Selection.At.Sub(from) > 366*24*time.Hour {
@@ -135,6 +147,18 @@ func (s *Server) checkReferences(r *http.Request, ws string, draft investigation
 		}
 		if len(snap.Resources) == 0 {
 			return persistence.ErrNotFound
+		}
+	}
+	if len(draft.FindingIDs) > 0 {
+		snapshot, err := s.completeSnapshot(r, ws, draft.Selection)
+		if err != nil {
+			return err
+		}
+		findings := analysis.Findings(snapshot)
+		for _, id := range draft.FindingIDs {
+			if !slices.ContainsFunc(findings, func(f analysis.Finding) bool { return f.ID == id }) {
+				return persistence.ErrNotFound
+			}
 		}
 	}
 	return nil

@@ -4,16 +4,17 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { items, parameters, selectionParams, useEndpoint, usePaged } from '../api'
 import { useWorkbench } from '../context'
 import { DataTable, type DataColumn } from '../components/DataTable'
-import { Coverage, paramsObject, RecordInspector, ResourceInspector } from '../components/inspectors'
+import { ActivityInspector, Coverage, paramsObject, RecordInspector, ResourceInspector } from '../components/inspectors'
 import { KnowledgeField, ScopeFields } from '../components/selection'
 import { TimelineChart } from '../components/TimelineChart'
 import { nodeReference, TopologyGraph } from '../components/TopologyGraph'
 import { Badge, Empty, Heading, PanelTitle, QueryFeedback, UTCInput } from '../components/ui'
 import { defaultTimes, formatClock, formatTime } from '../time'
-import type { EvidenceRecord, Graph, Selection, Snapshot } from '../types'
+import type { EvidenceRecord, Graph, Selection, Snapshot, TimelineActivity } from '../types'
 
 const groups = ['configuration', 'audit', 'coverage', 'deletion', 'unsupported']
 const noRecords: EvidenceRecord[] = []
+const noActivity: TimelineActivity[] = []
 
 export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const { api, workspace } = useWorkbench()
@@ -22,9 +23,10 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const [from, setFrom] = useState(times.from)
   const [to, setTo] = useState(times.to)
   const [selection, setSelection] = useState<Selection>({ at: times.at })
-  const [selectionMode, setSelectionMode] = useState<'record' | 'resource'>('record')
+  const [selectionMode, setSelectionMode] = useState<'record' | 'resource' | 'activity'>('record')
   const [current, setCurrent] = useState('')
   const [currentResource, setCurrentResource] = useState('')
+  const [currentActivity, setCurrentActivity] = useState('')
   const [kind, setKind] = useState('')
   const [actor, setActor] = useState('')
   const [searchBox, setSearchBox] = useState('')
@@ -38,12 +40,14 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const graph = useEndpoint<Graph>(api, workspace.id, '/topology' + selectionParams(pinned), { enabled: !auditOnly && !!snapshotQuery.data })
   const timeline = usePaged<EvidenceRecord>(
     api, workspace.id, (auditOnly ? '/events' : '/timeline') + parameters({
-      from, to, revision, knownAt: pinned.knownAt, kind: auditOnly ? undefined : kind,
+      from, to, revision, knownAt: pinned.knownAt, kind: auditOnly ? undefined : kind, activity: auditOnly || kind ? undefined : 'all',
       actor, search, account: selection.scope?.account, region: selection.scope?.region, type: selection.scope?.type, resource: activeResource, limit: 100,
     }),
     { enabled: !rangeInvalid && (auditOnly || !!snapshotQuery.data) },
   )
   const records = useMemo(() => timeline.data ? items(timeline.data) : noRecords, [timeline.data])
+  const activities = timeline.data?.pages[0]?.activities ?? noActivity
+  const activity = activities.find(item => item.id === currentActivity)
   const resource = useEndpoint<Snapshot['resources'][number]>(api, workspace.id, '/resources/' + currentResource + selectionParams(pinned),
     { enabled: !auditOnly && Boolean(currentResource && snapshotQuery.data) })
   const record = records.find(item => item.id === current)
@@ -57,6 +61,11 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   }
 
   function inspectResource(id: string) { setCurrentResource(id); setSelectionMode('resource') }
+  function inspectActivity(item: TimelineActivity, changeTime = false) {
+    setCurrentActivity(item.id)
+    setSelectionMode('activity')
+    if (changeTime) setSelection(previous => ({ ...previous, at: item.at }))
+  }
 
   const columns: DataColumn<EvidenceRecord>[] = [
     { accessorKey: 'observedAt', header: 'Source time', cell: ({ row }) => <span className="mono">{formatClock(row.original.observedAt)}</span> },
@@ -73,6 +82,12 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
       { id: 'evidence', header: 'Evidence', cell: ({ row }) => row.original.evidence?.artifactId
         ? <Link className="text-button" to={'/evidence/' + row.original.evidence.artifactId}>Referenced</Link> : <Badge value="Unavailable" /> },
     ] satisfies DataColumn<EvidenceRecord>[] : []),
+  ]
+
+  const activityColumns: DataColumn<TimelineActivity>[] = [
+    { accessorKey: 'at', header: 'Activity time', cell: ({ row }) => <span className="mono">{formatClock(row.original.at)}</span> },
+    { accessorKey: 'label', header: 'Activity', cell: ({ row }) => <button className="text-button" onClick={() => inspectActivity(row.original)}>{row.original.label}</button> },
+    { accessorKey: 'category', header: 'Category', cell: ({ row }) => <Badge value={row.original.category} tone="info" /> },
   ]
 
   return <>
@@ -117,10 +132,11 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
         {state && <><span>·</span><span aria-label="Resolved knowledge revision">Revision {state.revision}</span></>}</span>}
         action={<Badge value={selection.revision === undefined && !selection.knownAt ? 'Latest knowledge' : 'Pinned knowledge'} tone="purple" />} />
       <QueryFeedback pending={snapshotQuery.isPending} error={snapshotQuery.error} retry={() => void snapshotQuery.refetch()} />
-      {!rangeInvalid && state && <TimelineChart records={records} from={from} to={to} at={selection.at}
-        onSelect={event => inspect(event, true)} onTime={at => setSelection({ ...selection, at })} />}
+      {!rangeInvalid && state && <TimelineChart records={records} activities={activities} from={from} to={to} at={selection.at}
+        onSelect={event => inspect(event, true)} onActivity={activity => inspectActivity(activity, true)} onTime={at => setSelection({ ...selection, at })} />}
     </section>}
     <div className={auditOnly ? 'events-layout' : 'split-layout'}>
+      <div className="stack">
       <section className="panel content-panel">
         <PanelTitle title={auditOnly ? 'Audit events' : 'Activity records'} detail={timeline.data
           ? <span>{records.length} loaded · Revision {timeline.data.pages[0].revision ?? revision ?? 'unknown'}</span>
@@ -134,9 +150,17 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
           disabled={timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>
           {timeline.isFetchingNextPage ? 'Loading…' : 'Load more records'}</button></div>}
       </section>
+      {(activities.length > 0 || timeline.data?.pages[0]?.activitiesTruncated) && <section className="panel content-panel">
+        <PanelTitle title="Workspace activity" detail={timeline.data?.pages[0]?.activitiesTruncated ? 'Display limit reached' : 'Recorded evaluations, imports, and annotations'} />
+        <DataTable data={activities} columns={activityColumns} grid="105px minmax(135px,1.6fr) minmax(140px,1fr)"
+          height={215} label="Workspace activity" empty="No recorded workspace activity matches this selection." />
+      </section>}
+      </div>
       <section className="panel content-panel">
-        <PanelTitle title={selectionMode === 'record' ? 'Evidence inspector' : 'Resource inspector'} action={<History size={17} className="muted" />} />
-        {selectionMode === 'record' ? <RecordInspector record={record} selection={pinned} /> : <>
+        <PanelTitle title={selectionMode === 'record' ? 'Evidence inspector' : selectionMode === 'activity' ? 'Activity inspector' : 'Resource inspector'}
+          action={<History size={17} className="muted" />} />
+        {selectionMode === 'record' ? <RecordInspector record={record} selection={pinned} /> : selectionMode === 'activity' ?
+          <ActivityInspector activity={activity} selection={pinned} /> : <>
           <QueryFeedback pending={resource.isPending} error={!resourceState ? resource.error : null} retry={() => void resource.refetch()} />
           <ResourceInspector state={resourceState} id={currentResource} selection={pinned} />
         </>}
