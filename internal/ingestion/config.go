@@ -12,6 +12,9 @@ func configItem(rec *domain.Record, o object) (string, string) {
 	rec.SchemaVersion = o.str("version")
 	rec.ObservedAt, _ = observationTime(o["configurationItemCaptureTime"])
 	rec.Account = firstNonempty(o.str("accountId"), o.str("awsAccountId"))
+	if other := o.str("awsAccountId"); other != "" && other != rec.Account {
+		return Rejected, "AWS Config account identifiers disagree"
+	}
 	recordedRegion := normalizeRegion(o.str("awsRegion"))
 	rec.Region = recordedRegion
 	rec.Name = o.str("resourceName")
@@ -135,6 +138,9 @@ func recorderStatus(rec *domain.Record, o object) (string, string) {
 		return Unsupported, "recorder status needs a scoped AWS Config recorder ARN"
 	}
 	rec.Account, rec.Region = value.account, normalizeRegion(value.region)
+	if o.str("servicePrincipal") != "" {
+		return Unsupported, "service-linked recorder status does not establish account and region coverage"
+	}
 	recording, known := o["recording"].(bool)
 	if !known {
 		return Rejected, "recorder status requires a recording flag"
@@ -143,7 +149,7 @@ func recorderStatus(rec *domain.Record, o object) (string, string) {
 		rec.Status = "recording"
 		rec.ObservedAt, _ = observationTime(o["lastStartTime"])
 		failureAt, valid := observationTime(o["lastStatusChangeTime"])
-		if o.str("lastStatus") == "Failure" && valid && !failureAt.Before(rec.ObservedAt) {
+		if strings.EqualFold(o.str("lastStatus"), "Failure") && valid && !failureAt.Before(rec.ObservedAt) {
 			rec.Status, rec.ObservedAt = "failure", failureAt
 		}
 	} else {

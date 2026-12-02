@@ -139,6 +139,9 @@ func (p *parser) document() error {
 			if err := p.records("/"+name, name); err != nil {
 				return err
 			}
+			for metadata := range fields {
+				fields[metadata] = nil
+			}
 			fields[name] = nil
 			hasEnvelope = true
 		default:
@@ -146,7 +149,10 @@ func (p *parser) document() error {
 			if err := p.decoder.Decode(&raw); err != nil {
 				return fmt.Errorf("read evidence property value: %w", err)
 			}
-			fields[name] = raw
+			fields[name] = nil
+			if !hasEnvelope {
+				fields[name] = raw
+			}
 		}
 		if !hasEnvelope && p.decoder.InputOffset()-start > MaxRecordBytes {
 			return ErrInputLimit

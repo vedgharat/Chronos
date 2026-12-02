@@ -14,17 +14,20 @@ func cloudTrail(rec *domain.Record, o object) (string, string) {
 	if raw, exists := o["eventVersion"]; exists && raw != nil && rec.SchemaVersion == "" {
 		return Rejected, "invalid CloudTrail eventVersion"
 	}
+	rec.Region = normalizeRegion(o.str("awsRegion"))
+	if account := o.str("recipientAccountId"); validAccount(account) {
+		rec.Account = account
+	}
 	if !supportedVersion(rec.SchemaVersion) {
+		// Never allow a new, unsupported schema to join the existing identity
+		// conflict set merely because it contains a familiar field name.
+		rec.SourceID = ""
 		return Unsupported, "unsupported CloudTrail schema version"
 	}
 	if !validIdentifier(rec.SourceID, 256) || !validIdentifier(rec.Operation, 256) || rec.ObservedAt.IsZero() {
 		return Rejected, "CloudTrail event requires an identifier, operation and valid event time"
 	}
 	rec.Kind = domain.Audit
-	rec.Region = normalizeRegion(o.str("awsRegion"))
-	if account := o.str("recipientAccountId"); validAccount(account) {
-		rec.Account = account
-	}
 	identity := o.nested("userIdentity")
 	rec.Actor = firstNonempty(identity.str("arn"), identity.str("principalId"), identity.str("invokedBy"), identity.str("userName"))
 	rec.RequestID = o.str("requestID")
@@ -71,21 +74,33 @@ func cloudTrailResources(rec domain.Record, o object) []domain.ResourceKey {
 		add(resourceKey(account, region, resourceType, id))
 	}
 	params := o.nested("requestParameters")
+	addRequest := func(resourceType, id string) {
+		for _, key := range keys {
+			if key.Type == resourceType && key.ID == id {
+				return
+			}
+		}
+		// Shared deliveries identify an event recipient. Only an explicitly
+		// scoped resource entry can identify the owner across accounts.
+		if rec.SharedEventID == "" {
+			add(resourceKey(rec.Account, rec.Region, resourceType, id))
+		}
+	}
 	service := o.str("eventSource")
 	switch service {
 	case "s3.amazonaws.com":
 		switch rec.Operation {
 		case "PutBucketPublicAccessBlock", "DeleteBucketPublicAccessBlock", "PutBucketEncryption", "DeleteBucketEncryption",
 			"PutBucketPolicy", "DeleteBucketPolicy", "PutBucketAcl", "PutBucketVersioning", "CreateBucket", "DeleteBucket":
-			add(resourceKey(rec.Account, rec.Region, "AWS::S3::Bucket", params.str("bucketName")))
+			addRequest("AWS::S3::Bucket", params.str("bucketName"))
 		}
 	case "ec2.amazonaws.com":
 		switch rec.Operation {
 		case "AuthorizeSecurityGroupIngress", "RevokeSecurityGroupIngress", "AuthorizeSecurityGroupEgress",
 			"RevokeSecurityGroupEgress", "ModifySecurityGroupRules", "DeleteSecurityGroup":
-			add(resourceKey(rec.Account, rec.Region, "AWS::EC2::SecurityGroup", params.str("groupId")))
+			addRequest("AWS::EC2::SecurityGroup", params.str("groupId"))
 		case "ModifyInstanceMetadataOptions", "ModifyInstanceAttribute":
-			add(resourceKey(rec.Account, rec.Region, "AWS::EC2::Instance", params.str("instanceId")))
+			addRequest("AWS::EC2::Instance", params.str("instanceId"))
 		}
 	}
 	return keys
