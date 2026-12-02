@@ -7,7 +7,7 @@ Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.1
 | Requirement | Evidence |
 | --- | --- |
 | Fresh build and local startup | Native Go and Vite production builds, private PostgreSQL startup, a fresh-copy build with cached dependencies and network disabled, and the documented native demo seed |
-| Migrations | Fresh database migration, scoped coverage upgrade and previous-knowledge retention exercised against PostgreSQL |
+| Migrations | Fresh database migration as a non-superuser owner, scoped coverage upgrade and previous-knowledge retention exercised against PostgreSQL |
 | CloudTrail and AWS Config ingestion | Real parser and worker tests, API imports and six embedded demo artifacts |
 | Exact bytes and duplicate provenance | Vault tests, API byte-for-byte original download and PostgreSQL occurrence rows for repeated evidence |
 | Conflicts and unsupported evidence | Parser and PostgreSQL tests cover rejected/unsupported rows, divergent IDs, deterministic projections and preserved earlier views |
@@ -20,10 +20,10 @@ Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.1
 | Authorization | Enrollment, role checks, original and export restrictions, CSRF rejection, wrong-workspace requests and cross-workspace artifact references |
 | Resource limits | Bounded JSON and gzip, historical response byte budgets, upload reservation and working quota test |
 | Frontend | Strict TypeScript, ESLint, four unit tests and four Chromium workflows on real backend data, including mobile and light mode |
-| Go quality | Formatting, vet, Staticcheck, unit, differential, native integration and race checks |
+| Go quality | Formatting, vet, Staticcheck, unit, differential, ten native PostgreSQL integration tests and the race detector |
 | Fuzzing | Bounded JSON/gzip intake, temporal boundaries, manifest and archive parsers |
 | API contract | OpenAPI 3.1 validated against the registered service routes |
-| Source security | Local static review, govulncheck, npm advisories, Trivy and Gitleaks. Trivy generated a CycloneDX SBOM |
+| Source security | Local static review, govulncheck, npm advisories, Trivy and Gitleaks. Trivy generated a CycloneDX 1.7 SBOM at `.local/chronos.cdx.json` |
 | Delivery | Apache 2.0, third-party notices, reproducible commands, technical report and captured workbench screenshots |
 | Cost | All required services run locally without payment, accounts or cloud provisioning |
 

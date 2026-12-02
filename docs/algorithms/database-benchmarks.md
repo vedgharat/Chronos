@@ -55,7 +55,7 @@ CHRONOS_BENCH_OBSERVATIONS=100000 go test ./integration -v -run '^$' \
 
 The large publication allocated 1.93 GB cumulatively during the measured iteration. Peak resident memory was unmeasured. The 100,000-record figures are individual samples and give no latency distribution. Other local work, including a browser check, ran during the experiment. The 1,000/10,000 section reports the repeated latency measurements.
 
-### Query plans
+## Query plans
 
 In `EXPLAIN ANALYZE`, the 10,000-observation workspace selection used the GiST exclusion index for both the observation timestamp and revision containment checks. It returned 400 rows through a bitmap heap scan and the resource identity join in 1.813 ms. The single-resource plan used the identity primary key and the same GiST index, returning one row in 0.046 ms. At 1,000 observations the corresponding SQL times were 0.383 ms and 0.048 ms.
 
