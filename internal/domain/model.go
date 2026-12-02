@@ -88,6 +88,7 @@ type Selection struct {
 }
 
 type ResourceState struct {
+	ID            string          `json:"id,omitempty"`
 	Key           ResourceKey     `json:"key"`
 	Name          string          `json:"name,omitempty"`
 	Lifecycle     string          `json:"lifecycle,omitempty"`

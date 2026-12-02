@@ -102,8 +102,8 @@ FROM chronos_intake WHERE id <> '' ORDER BY id,seq ON CONFLICT DO NOTHING`
 const insertConflicts = `INSERT INTO evidence_conflicts
 (workspace,provider,source,account,region,source_id,first_revision)
 SELECT $1,provider,source,account,region,source_id,$2
-FROM (SELECT DISTINCT provider,source,account,region,source_id FROM chronos_intake WHERE id <> '') i
-WHERE (SELECT count(*) FROM evidence_records r WHERE r.workspace=$1 AND
+FROM (SELECT DISTINCT provider,source,account,region,source_id FROM chronos_intake WHERE id <> '' AND kind<>'unsupported') i
+WHERE (SELECT count(*) FROM evidence_records r WHERE r.workspace=$1 AND r.kind<>'unsupported' AND
  (r.provider,r.source,r.account,r.region,r.source_id)=(i.provider,i.source,i.account,i.region,i.source_id)) > 1
 ON CONFLICT DO NOTHING`
 

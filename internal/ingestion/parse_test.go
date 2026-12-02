@@ -25,7 +25,7 @@ func readItems(t *testing.T, input, encoding string) ([]Item, error) {
 }
 
 func TestCloudTrailLogAndLookupRetainSourceIdentity(t *testing.T) {
-	event := `{"eventVersion":"1.11","eventID":"synthetic-trail","eventTime":"2026-01-15T10:52:00.123456789Z","recipientAccountId":"111122223333","awsRegion":"us-east-1","eventSource":"s3.amazonaws.com","eventName":"PutBucketPublicAccessBlock","userIdentity":{"arn":"arn:aws:iam::444455556666:role/synthetic-role","sessionContext":{"attributes":{"mfaAuthenticated":"true"}}},"requestParameters":{"bucketName":"chronos-synthetic-evidence"},"errorCode":"AccessDenied","sharedEventID":"synthetic-shared","requestID":"request-01"}`
+	event := `{"eventVersion":"1.11","eventID":"synthetic-trail","eventTime":"2026-01-15T10:52:00.123456789Z","recipientAccountId":"111122223333","awsRegion":"us-east-1","eventSource":"s3.amazonaws.com","eventName":"PutBucketPublicAccessBlock","userIdentity":{"arn":"arn:aws:iam::444455556666:role/synthetic-role","sessionContext":{"attributes":{"mfaAuthenticated":"true"}}},"requestParameters":{"bucketName":"chronos-synthetic-evidence"},"resources":[{"ARN":"arn:aws:s3:::chronos-synthetic-evidence","type":"AWS::S3::Bucket","accountId":"111122223333"}],"errorCode":"AccessDenied","sharedEventID":"synthetic-shared","requestID":"request-01"}`
 	wrapper, err := json.Marshal(map[string]any{"Events": []any{map[string]string{"CloudTrailEvent": event, "EventId": "synthetic-trail"}}})
 	if err != nil {
 		t.Fatal(err)

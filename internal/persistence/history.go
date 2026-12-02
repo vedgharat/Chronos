@@ -80,6 +80,7 @@ func (s *Store) Snapshot(ctx context.Context, ws string, sel domain.Selection, a
 		if err := rows.Scan(&state); err != nil {
 			return domain.Snapshot{}, err
 		}
+		state.ID = state.Key.Key()
 		state = temporal.At(state, snapshot.At)
 		snapshot.Resources = append(snapshot.Resources, temporal.WithCoverage(state, snapshot.Coverage))
 	}
@@ -129,7 +130,7 @@ func (s *Store) Events(ctx context.Context, ws string, rev int64, f EventFilter,
  AND ($5='' OR r.account=$5) AND ($6='' OR r.region=$6) AND ($7='' OR r.kind=$7)
  AND ($8='' OR strpos(lower(COALESCE(r.body->>'actor','')),lower($8))>0)
  AND ($9='' OR strpos(lower(concat_ws(' ',r.source_id,r.body->>'operation',r.body->>'actor',r.body->>'name',r.body->>'resources')),lower($9))>0)
- AND ($10='' OR r.resource_keys @> ARRAY[$10]::text[])
+ AND ($10='' OR r.resource_key=$10 OR r.resource_keys @> ARRAY[$10]::text[])
  AND ($11::timestamptz IS NULL OR (r.observed_at,r.id)<($11,$12))
  ORDER BY r.observed_at DESC,r.id DESC LIMIT $13`,
 		ws, rev, f.From, f.To, f.Scope.Account, f.Scope.Region, f.Kind, f.Actor, f.Search, f.Resource, f.BeforeTime, f.BeforeID, limit)
@@ -178,4 +179,25 @@ func (s *Store) AuditEntries(ctx context.Context, ws string, before int64, limit
 	}
 	defer rows.Close()
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[AuditEntry])
+}
+
+func (s *Store) AuditBySourceID(ctx context.Context, ws string, revision int64, ids []string) ([]domain.Record, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if len(ids) > 100 {
+		return nil, ErrLimit
+	}
+	rows, err := s.Pool.Query(ctx, eventSelect+`
+		WHERE r.workspace=$1 AND r.revision<=$2 AND r.kind='audit' AND r.source_id=ANY($3)
+		ORDER BY r.observed_at DESC,r.id DESC LIMIT 501`, ws, revision, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	records, err := pgx.CollectRows(rows, readRecord)
+	if len(records) > 500 {
+		return nil, ErrLimit
+	}
+	return records, err
 }
