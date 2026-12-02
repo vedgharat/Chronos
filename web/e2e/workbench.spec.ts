@@ -12,7 +12,14 @@ async function openDemo(page: Page) {
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
 }
 
-test('historical navigation, comparison, original evidence and offline signed export', async ({ page }, testInfo) => {
+test('historical navigation, comparison, original evidence and offline signed export', async ({ page, baseURL }, testInfo) => {
+  const foreignRequests: string[] = []
+  const origin = new URL(baseURL ?? 'http://127.0.0.1:8080').origin
+  await page.route('**/*', route => {
+    if (new URL(route.request().url()).origin === origin) return route.continue()
+    foreignRequests.push(route.request().url())
+    return route.abort()
+  })
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await openDemo(page)
@@ -81,6 +88,7 @@ test('historical navigation, comparison, original evidence and offline signed ex
   await expect(page.getByText('Recorded time', { exact: true })).toBeVisible()
   await expect(page.getByText('Synthetic browser review recorded the evidence locator.')).toBeVisible()
   expect(pageErrors).toEqual([])
+  expect(foreignRequests).toEqual([])
 })
 
 test('earlier knowledge and recording uncertainty are queryable', async ({ page }) => {

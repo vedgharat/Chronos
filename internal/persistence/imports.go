@@ -111,6 +111,15 @@ WHERE r.workspace=$1 AND r.kind<>'unsupported'
 GROUP BY r.provider,r.source,r.account,r.region,r.source_id HAVING count(*) > 1
 ON CONFLICT DO NOTHING`
 
+// Group large batches in one workspace scan. Planner statistics for rows
+// inserted in the current transaction may otherwise favor repeated lookups.
+const insertBulkConflicts = `INSERT INTO evidence_conflicts(workspace,provider,source,account,region,source_id,first_revision)
+SELECT $1,provider,source,account,region,source_id,$2
+FROM evidence_records WHERE workspace=$1 AND kind<>'unsupported'
+GROUP BY provider,source,account,region,source_id
+HAVING count(*) > 1 AND max(revision)=$2
+ON CONFLICT DO NOTHING`
+
 const insertOccurrences = `INSERT INTO record_occurrences(workspace,artifact_id,locator,record_id,disposition,reason)
 SELECT $1,$3,i.locator,r.id,CASE
   WHEN i.disposition IN ('unsupported','rejected') THEN i.disposition
@@ -175,16 +184,21 @@ func (s *Store) CommitImport(ctx context.Context, ws, id string, next func() (In
 		if _, err := tx.Exec(ctx, "ANALYZE chronos_intake"); err != nil {
 			return err
 		}
-		for _, statement := range []string{insertRecords, insertConflicts, insertOccurrences} {
-			var args []any
-			if statement == insertConflicts {
-				args = []any{ws, revision}
-			} else {
-				args = []any{ws, revision, id}
+		inserted, err := tx.Exec(ctx, insertRecords, ws, revision, id)
+		if err != nil {
+			return err
+		}
+		if inserted.RowsAffected() > 0 {
+			statement := insertConflicts
+			if inserted.RowsAffected() >= 10000 {
+				statement = insertBulkConflicts
 			}
-			if _, err := tx.Exec(ctx, statement, args...); err != nil {
+			if _, err := tx.Exec(ctx, statement, ws, revision); err != nil {
 				return err
 			}
+		}
+		if _, err := tx.Exec(ctx, insertOccurrences, ws, revision, id); err != nil {
+			return err
 		}
 		count, err := rebuild(ctx, tx, ws, revision)
 		if err != nil {

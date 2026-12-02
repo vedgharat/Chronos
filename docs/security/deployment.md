@@ -8,7 +8,7 @@ Chronos assumes the operator controls the host, PostgreSQL, the evidence directo
 2. Keep PostgreSQL on a private interface or local socket and assign Chronos a dedicated database and role. The role needs migration privileges within that database. Keep the connection settings and passwords in private local configuration.
 3. Run the application and worker as a dedicated operating system user. Give that user exclusive access to `CHRONOS_DATA` and restrict the directory to mode 0700. Protect the database and vault using local encrypted storage where evidence confidentiality requires it.
 4. Enroll the first administrator using the generated `enrollment.token` in the data directory. The server logs the file location. Enrollment closes when the default workspace gains its first member. Keep enrollment tokens, sessions and passwords out of terminal history, shared logs and source control.
-5. Serve remote deployments over HTTPS. For direct TLS, set `CHRONOS_ORIGIN` to the client-visible HTTPS origin and configure both `CHRONOS_TLS_CERT` and `CHRONOS_TLS_KEY`. Behind a reverse proxy, expose only the HTTPS edge, keep the upstream listener private and forward the canonical Host header. Limit access to metrics and health endpoints at the proxy or network boundary. Apply authentication rate limits at the same boundary if the service is reachable by multiple operators.
+5. Serve remote deployments over HTTPS. For direct TLS, set `CHRONOS_ORIGIN` to the client-visible HTTPS origin and configure both `CHRONOS_TLS_CERT` and `CHRONOS_TLS_KEY`. Behind a reverse proxy, expose only the HTTPS edge, keep the upstream listener private and forward the canonical Host header. Set `CHRONOS_TRUST_PRIVATE_PROXY=1` only for a non-loopback plaintext upstream on a private network. Limit access to metrics and health endpoints at the proxy or network boundary. Apply authentication rate limits at the same boundary if the service is reachable by multiple operators.
 
 Use a separate disposable database and data directory for the explicit `CHRONOS_DEMO=1` workflow. Demo mode requires a loopback listener and origin. Its session is confined to the synthetic demo workspace. The demo uploader checks the exact digests of bundled synthetic evidence.
 
@@ -25,6 +25,12 @@ Use a separate disposable database and data directory for the explicit `CHRONOS_
 Workspace membership is checked in the backend before scoped operations. Account and region selectors narrow the already authorized evidence. Paths, SQL lookups and object references use workspace identifiers on the server. Browser sessions use HttpOnly, SameSite Strict cookies with Secure in HTTPS deployments. Cookie-authenticated mutations require the current session CSRF token and exact origin. CLI sessions use opaque bearer tokens. Sessions expire after twelve hours and use a digest of the bearer value in local storage. Passwords use Argon2id with a random salt. Audit entries record evidence submission, cancellation, download and verification requests, membership changes, case writes and bundle activity.
 
 Treat API access to normalized evidence as access to incident data. Recorded actor, network, request and response fields can contain sensitive values. Keep export archives on private storage and share them through channels permitted for the investigation.
+
+## Capacity limits
+
+The upload worker accepts up to 32 MiB of original bytes per artifact and 128 MiB after decompression. PostgreSQL reserves a workspace slot and an upload byte allowance before the vault finalizes a blob. Each process allows four simultaneous uploads. Each workspace starts with an 8 GiB referenced-original quota and an independent 8 GiB signed export quota. `CHRONOS_WORKSPACE_EVIDENCE_BYTES` configures the original quota in bytes. Identical files count toward logical workspace capacity on each import and share physical blob bytes. The browser downloads up to 256 MiB at once. The CLI can stream larger authorized archives.
+
+Historical requests apply row, byte, concurrency and time limits. Reports use a cumulative 8 MiB JSON budget. Limits protect the local service, and disk space, PostgreSQL storage growth and orphaned files still require operator monitoring. Local login attempts are rate-limited per process and source address.
 
 ## Threat boundaries
 
