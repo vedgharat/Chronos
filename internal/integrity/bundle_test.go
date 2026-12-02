@@ -106,6 +106,73 @@ func TestVerifyAuthenticatesEveryExportedFile(t *testing.T) {
 	}
 }
 
+func TestManifestRejectsMultipleInterpretations(t *testing.T) {
+	reader := tar.NewReader(bytes.NewReader(writeTestArchive(t)))
+	if _, err := reader.Next(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := vectorKey().Public().(ed25519.PublicKey)
+	for name, data := range map[string][]byte{
+		"duplicate":  bytes.Replace(raw, []byte(`"schemaVersion":1`), []byte(`"schemaVersion":1,"schemaVersion":1`), 1),
+		"unknown":    bytes.Replace(raw, []byte(`"schemaVersion":1`), []byte(`"schemaVersion":1,"newField":null`), 1),
+		"whitespace": append(bytes.Clone(raw), '\n'),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := decodeManifest(data, key); !errors.Is(err, ErrSchema) {
+				t.Fatalf("ambiguous manifest: %v", err)
+			}
+		})
+	}
+}
+
+func TestVerifyChecksDeclaredSizesAndUnsupportedEntries(t *testing.T) {
+	key := vectorKey().Public().(ed25519.PublicKey)
+	var oversized bytes.Buffer
+	writer := tar.NewWriter(&oversized)
+	if err := writer.WriteHeader(&tar.Header{Name: "manifest.json", Size: maxManifest + 1,
+		Mode: 0600, Typeflag: tar.TypeReg, Format: tar.FormatUSTAR}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyTar(t.Context(), &oversized, key); !errors.Is(err, ErrLimits) {
+		t.Fatalf("oversized manifest: %v", err)
+	}
+
+	var unsupported bytes.Buffer
+	writer = tar.NewWriter(&unsupported)
+	if err := writer.WriteHeader(&tar.Header{Name: "manifest.json", Linkname: "report.json",
+		Mode: 0600, Typeflag: tar.TypeSymlink, Format: tar.FormatUSTAR}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyTar(t.Context(), &unsupported, key); !errors.Is(err, ErrSchema) {
+		t.Fatalf("unsupported entry: %v", err)
+	}
+
+	archive := writeTestArchive(t)
+	manifestAndEntries := archive[:len(archive)-1024]
+	// Append an ordinary duplicate of the manifest as an unsigned extra entry.
+	var duplicate bytes.Buffer
+	duplicate.Write(manifestAndEntries)
+	writer = tar.NewWriter(&duplicate)
+	header := &tar.Header{Name: "manifest.json", Size: 0, Mode: 0600,
+		Typeflag: tar.TypeReg, Format: tar.FormatUSTAR}
+	if err := writer.WriteHeader(header); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyTar(t.Context(), &duplicate, key); !errors.Is(err, ErrContent) {
+		t.Fatalf("duplicate archive entry: %v", err)
+	}
+}
+
 func TestSignedManifestGoldenVector(t *testing.T) {
 	key := vectorKey()
 	var first, second bytes.Buffer
@@ -126,6 +193,10 @@ func TestSignedManifestGoldenVector(t *testing.T) {
 	}
 	if actual := hex.EncodeToString(manifest.Signature); actual != "27d26286970aec82a1fc46d8e532cb09a2a8134cb5e2b51e750beb2bc61ac792226168de8069407b262431f341d336957cf96b826e8deb0510e5df1c51e88800" {
 		t.Errorf("signature = %s", actual)
+	}
+	empty, err := WriteTar(t.Context(), io.Discard, testMetadata(), nil, key)
+	if err != nil || empty.MerkleRoot != "dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986" {
+		t.Errorf("empty Merkle root = %s, %v", empty.MerkleRoot, err)
 	}
 }
 
@@ -185,6 +256,36 @@ func TestDirectoryChecksMissingUnsignedAndSymlinkEntries(t *testing.T) {
 	}
 }
 
+func TestDirectoryRefusesLinkAsBundleRoot(t *testing.T) {
+	root := writeTestDirectory(t)
+	link := filepath.Join(t.TempDir(), "bundle")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyDirectory(t.Context(), link+"/", vectorKey().Public().(ed25519.PublicKey)); !errors.Is(err, ErrSchema) {
+		t.Fatalf("linked bundle directory: %v", err)
+	}
+}
+
+func TestVerifyPathAuthenticatesArchiveFiles(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "bundle.tar")
+	if err := os.WriteFile(file, writeTestArchive(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	key := vectorKey().Public().(ed25519.PublicKey)
+	if result, err := VerifyPath(t.Context(), file, key); err != nil || !result.Valid {
+		t.Fatalf("archive path verification = %+v, %v", result, err)
+	}
+	link := filepath.Join(directory, "link.tar")
+	if err := os.Symlink("bundle.tar", link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyPath(t.Context(), link, key); !errors.Is(err, ErrSchema) {
+		t.Fatalf("archive addressed by symlink: %v", err)
+	}
+}
+
 func TestWriterRejectsChangedSourceAndAmbiguousPaths(t *testing.T) {
 	key := vectorKey()
 	inputs := testInputs()
@@ -241,6 +342,26 @@ func FuzzVerifier(f *testing.F) {
 		result, err := VerifyTar(t.Context(), bytes.NewReader(data), key)
 		if (err == nil) != result.Valid {
 			t.Fatal("verification status disagrees with error")
+		}
+	})
+}
+
+func FuzzManifest(f *testing.F) {
+	reader := tar.NewReader(bytes.NewReader(writeTestArchive(f)))
+	if _, err := reader.Next(); err != nil {
+		f.Fatal(err)
+	}
+	raw, err := io.ReadAll(reader)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(raw)
+	f.Add([]byte("{}"))
+	key := vectorKey().Public().(ed25519.PublicKey)
+	f.Fuzz(func(t *testing.T, data []byte) {
+		manifest, err := decodeManifest(data, key)
+		if err == nil && manifest.Metadata.InvestigationID != "case-1" {
+			t.Fatal("an altered investigation identifier verified")
 		}
 	})
 }

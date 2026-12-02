@@ -10,15 +10,51 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
+// VerifyPath accepts a file containing a USTAR bundle or an unpacked directory.
+func VerifyPath(ctx context.Context, filename string, key ed25519.PublicKey) (Result, error) {
+	if filename == "" {
+		return Result{}, fmt.Errorf("%w: expected a bundle path", ErrSchema)
+	}
+	filename = filepath.Clean(filename)
+	info, err := os.Lstat(filename)
+	if err != nil {
+		return Result{}, err
+	}
+	switch {
+	case info.IsDir():
+		return VerifyDirectory(ctx, filename, key)
+	case !info.Mode().IsRegular():
+		return Result{}, fmt.Errorf("%w: expected a regular file or directory", ErrSchema)
+	}
+	file, err := os.OpenFile(filename, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return Result{}, err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return Result{}, err
+	}
+	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
+		return Result{}, fmt.Errorf("%w: archive changed before verification", ErrContent)
+	}
+	return VerifyTar(ctx, file, key)
+}
+
 // VerifyDirectory verifies an unpacked bundle without following links. It
 // permits only the signed files, the manifest, and the directories they need.
 func VerifyDirectory(ctx context.Context, directory string, key ed25519.PublicKey) (Result, error) {
+	if directory == "" {
+		return Result{}, fmt.Errorf("%w: expected a bundle directory", ErrSchema)
+	}
+	directory = filepath.Clean(directory)
 	info, err := os.Lstat(directory)
 	if err != nil {
 		return Result{}, err
