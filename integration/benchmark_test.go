@@ -1,0 +1,161 @@
+package integration
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"chronos/internal/analysis"
+	"chronos/internal/domain"
+	"chronos/internal/persistence"
+)
+
+func BenchmarkPostgres(b *testing.B) {
+	store := testDatabase(b)
+	ctx := context.Background()
+	count := 1000
+	if setting := os.Getenv("CHRONOS_BENCH_OBSERVATIONS"); setting != "" {
+		n, err := strconv.Atoi(setting)
+		if err != nil || n < 1000 || n > 100000 {
+			b.Fatal("CHRONOS_BENCH_OBSERVATIONS must be between 1000 and 100000")
+		}
+		count = n
+	}
+	resources := min(count/10, 400)
+	rows := newSynthetic(count, resources)
+	workspace(b, store, "query")
+	before := databaseBytes(b, store)
+	batchSize := min(count/4, 25000)
+	for offset := 0; offset < count; offset += batchSize {
+		benchPublish(b, store, "query", fmt.Sprintf("data-%d", offset), rows[offset:min(offset+batchSize, count)])
+	}
+	after := databaseBytes(b, store)
+	var server string
+	require(b, store.Pool.QueryRow(ctx, "SHOW server_version").Scan(&server))
+	b.Logf("PostgreSQL %s, %d observations, %d resources, durable database delta %d bytes", server, count, resources, after-before)
+	require(b, store.Pool.Ping(ctx))
+
+	b.Run("publish", func(b *testing.B) {
+		counter := 0
+		for b.Loop() {
+			ws := fmt.Sprintf("publish-%d", counter)
+			workspace(b, store, ws)
+			benchPublish(b, store, ws, "new", rows)
+			counter++
+		}
+		b.ReportMetric(float64(count*b.N)/b.Elapsed().Seconds(), "observations/s")
+	})
+	b.Run("deduplicate", func(b *testing.B) {
+		counter := 0
+		for b.Loop() {
+			benchPublish(b, store, "query", fmt.Sprintf("duplicate-%d", counter), rows)
+			counter++
+		}
+		b.ReportMetric(float64(count*b.N)/b.Elapsed().Seconds(), "observations/s")
+	})
+
+	instant := at(9, 20)
+	fixedRevision := int64(2)
+	var knownAt time.Time
+	require(b, store.Pool.QueryRow(ctx, `SELECT known_by FROM knowledge_revisions WHERE workspace='query' AND revision=$1`, fixedRevision).Scan(&knownAt))
+	b.Run("point_in_time", func(b *testing.B) {
+		timed(b, func() {
+			result := selected(b, store, "query", domain.Selection{At: instant}, nil)
+			if len(result.Resources) != resources {
+				b.Fatalf("expected %d resources, got %d", resources, len(result.Resources))
+			}
+		})
+	})
+	b.Run("knowledge_time", func(b *testing.B) {
+		timed(b, func() {
+			result := selected(b, store, "query", domain.Selection{At: instant, KnownAt: &knownAt}, nil)
+			if result.Revision < fixedRevision || len(result.Resources) != resources {
+				b.Fatalf("earlier knowledge query returned revision=%d resources=%d", result.Revision, len(result.Resources))
+			}
+		})
+	})
+	b.Run("compare_states", func(b *testing.B) {
+		timed(b, func() {
+			first := selected(b, store, "query", domain.Selection{At: at(9, 0), Revision: &fixedRevision}, nil)
+			second := selected(b, store, "query", domain.Selection{At: at(9, 50)}, nil)
+			if len(analysis.Compare(first, second).Changes) == 0 {
+				b.Fatal("benchmark generated no differences")
+			}
+		})
+	})
+	b.Run("late_reprojection", func(b *testing.B) {
+		counter := 0
+		timed(b, func() {
+			row := rows[1]
+			row.Record.ObservedAt = at(8, 59).Add(-time.Duration(counter) * time.Microsecond)
+			row.Record.SourceID = fmt.Sprintf("late-state-%d", counter)
+			row.Record.Fingerprint = row.Record.SourceID
+			benchPublish(b, store, "query", row.Record.SourceID, []persistence.IntakeRow{row})
+			counter++
+		})
+	})
+
+	if os.Getenv("CHRONOS_BENCH_EXPLAIN") == "1" {
+		explainHistoricalRead(b, store, instant, fixedRevision, rows[1].Record.Resources[0])
+	}
+}
+
+func benchPublish(b *testing.B, store *persistence.Store, ws, id string, rows []persistence.IntakeRow) {
+	b.Helper()
+	queuedArtifact(b, store, ws, id, []byte(id))
+	require(b, store.CommitImport(context.Background(), ws, id, iterator(rows)))
+}
+
+func timed(b *testing.B, operation func()) {
+	b.Helper()
+	samples := make([]time.Duration, 0, 4096)
+	b.ReportAllocs()
+	for b.Loop() {
+		start := time.Now()
+		operation()
+		if len(samples) < cap(samples) {
+			samples = append(samples, time.Since(start))
+		}
+	}
+	slices.Sort(samples)
+	b.ReportMetric(float64(samples[(len(samples)-1)*50/100].Nanoseconds()), "p50-ns/op")
+	b.ReportMetric(float64(samples[(len(samples)-1)*95/100].Nanoseconds()), "p95-ns/op")
+}
+
+func databaseBytes(b *testing.B, store *persistence.Store) int64 {
+	b.Helper()
+	var size int64
+	require(b, store.Pool.QueryRow(context.Background(), "SELECT pg_database_size(current_database())").Scan(&size))
+	return size
+}
+
+func explainHistoricalRead(b *testing.B, store *persistence.Store, instant time.Time, revision int64, key domain.ResourceKey) {
+	b.Helper()
+	ctx := context.Background()
+	_, err := store.Pool.Exec(ctx, "ANALYZE resource_versions")
+	require(b, err)
+	_, err = store.Pool.Exec(ctx, "ANALYZE resource_identities")
+	require(b, err)
+	for _, scope := range []struct{ label, key string }{{"workspace", ""}, {"resource", key.Key()}} {
+		rows, err := store.Pool.Query(ctx, `EXPLAIN (ANALYZE, BUFFERS, MEMORY, FORMAT TEXT)
+			SELECT v.state FROM resource_versions v JOIN resource_identities r
+			ON (r.workspace,r.id)=(v.workspace,v.resource_key)
+			WHERE v.workspace=$1 AND v.observed_during @> $2::timestamptz AND v.known_during @> $3::bigint
+			AND ($4='' OR r.id=$4) ORDER BY r.id LIMIT 1000`, "query", instant, revision, scope.key)
+		require(b, err)
+		var plan []string
+		for rows.Next() {
+			var line string
+			require(b, rows.Scan(&line))
+			plan = append(plan, line)
+		}
+		rows.Close()
+		require(b, rows.Err())
+		b.Logf("%s point-in-time plan:\n%s", scope.label, strings.Join(plan, "\n"))
+	}
+}
