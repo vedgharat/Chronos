@@ -1,0 +1,69 @@
+# Verification report
+
+Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.13.1, a native PostgreSQL 18.7 instance and local Chromium through Playwright. PostgreSQL tests use isolated disposable databases. The demo uses bundled synthetic data and loopback. No live AWS operations ran.
+
+## Acceptance evidence
+
+| Requirement | Evidence |
+| --- | --- |
+| Fresh build and local startup | Native Go and Vite production builds, private PostgreSQL startup and the documented native demo seed |
+| Migrations | Fresh database migration, scoped coverage upgrade and previous-knowledge retention exercised against PostgreSQL |
+| CloudTrail and AWS Config ingestion | Real parser and worker tests, API imports and six embedded demo artifacts |
+| Exact bytes and duplicate provenance | Vault tests, API byte-for-byte original download and PostgreSQL occurrence rows for repeated evidence |
+| Conflicts and unsupported evidence | Parser and PostgreSQL tests cover rejected/unsupported rows, divergent IDs, deterministic projections and preserved earlier views |
+| Observation and knowledge reconstruction | Replay versus range projection differential tests, pinned database views, earlier wall cutoffs, explicit unknown states and demonstrated late evidence |
+| Commit ordering and recovery | Concurrent writer ordering, rollback, atomic visibility, interrupted River attempt and successful resumed work |
+| Lifecycle, coverage, graph and comparison | Deletion, recreation, scoped recording gaps, bounded graph and evidence-backed relationships, comparison semantics with missing and null |
+| Correlation and rules | Direct and candidate explanations, versioned findings and explicit unknown outcomes, recorded activity distinguished from reevaluation |
+| Investigations | Real browser and API paths for case creation, annotation, evidence selection and signed export |
+| Evidence integrity | Canonical vector tests, trusted-key offline CLI verification and modified archive rejection |
+| Authorization | Enrollment, role checks, original and export restrictions, CSRF rejection, wrong-workspace requests and cross-workspace artifact references |
+| Resource limits | Bounded JSON and gzip, historical response byte budgets, upload reservation and working quota test |
+| Frontend | Strict TypeScript, ESLint, four unit tests and four Chromium workflows on real backend data, including mobile and light mode |
+| Go quality | Formatting, vet, Staticcheck, unit, differential, native integration and race checks |
+| Fuzzing | Bounded JSON/gzip intake, temporal boundaries, manifest and archive parsers |
+| API contract | OpenAPI 3.1 validated against the registered service routes |
+| Source security | Local static review, govulncheck, npm advisories, Trivy and Gitleaks. Trivy generated a CycloneDX SBOM |
+| Delivery | Apache 2.0, third-party notices, reproducible commands, technical report and captured workbench screenshots |
+| Cost | All required services run locally without payment, accounts or cloud provisioning |
+
+## Focused results
+
+- The Go fuzz runs completed 304,181 intake cases, 307,626 temporal cases, 95,864 manifest cases and 268,225 archive verification cases in the recorded short runs.
+- The Playwright flow selected earlier and later states, inspected original evidence, queued a signed export, verified the bundle locally and rejected a modified copy. The flow also checked that the browser made no cross-origin requests.
+- Go's public vulnerability check and the npm advisory check reported zero vulnerabilities. Gitleaks reported no leaks. The Trivy filesystem run reported zero high/critical findings in the dependency, Dockerfile and secret scans it performed.
+- [1,000 and 10,000 observation experiments, query plans and the replay comparison](algorithms/database-benchmarks.md) and [parser and vault microbenchmarks](algorithms/intake-measurements.md) report measured results and exact parameters.
+
+## Reproduce core checks
+
+```sh
+make bootstrap tools
+make lint test build
+CHRONOS_TEST_DATABASE_URL='YOUR_DISPOSABLE_POSTGRES_DSN' make test-integration test-race
+make demo
+make test-e2e
+make benchmark
+./scripts/trivy-install.sh
+PATH="$PWD/.tools/trivy:$PATH" make security sbom
+```
+
+The browser test suite uses the demo's independently obtained public key. For a different deployment, set `CHRONOS_BROWSER_URL`, `CHRONOS_CLI_PATH` and `CHRONOS_PUBLIC_KEY_PATH`. To use an installed Chromium browser, set `CHRONOS_BROWSER_EXECUTABLE`. The SDK tests use mocked AWS boundaries.
+
+These reproduce the short fuzz checks.
+
+```sh
+go test ./internal/ingestion -run '^$' -fuzz '^FuzzParse$' -fuzztime=5s -parallel=4
+go test ./internal/temporal -run '^$' -fuzz '^FuzzIntervalBoundaries$' -fuzztime=4s -parallel=4
+go test ./internal/integrity -run '^$' -fuzz '^FuzzManifest$' -fuzztime=4s -parallel=4
+go test ./internal/integrity -run '^$' -fuzz '^FuzzVerifier$' -fuzztime=4s -parallel=4
+```
+
+## Boundaries and remaining checks
+
+- Compose configuration passed validation and the binaries cross-compiled for Linux amd64. The container image build and Testcontainers run were blocked by the unavailable Docker daemon. On a host with a Docker-compatible engine, run `make container-check` and `env -u CHRONOS_TEST_DATABASE_URL CHRONOS_TESTCONTAINERS=1 make test-integration`.
+- GitHub Actions is configured for standard public runners with pinned actions and no publishing step. Hosted execution remains unverified in this delivery.
+- Network-backed AWS collection was exercised only at its mocked SDK boundary. Source-native CloudTrail digest validation, effective IAM authorization and internet reachability remain outside the implemented model.
+- Recorded security indicators use versioned rules at supported captures. Separate historical reevaluation uses the rule code shipped with the running release. Wall-clock knowledge uses a conservative post-commit availability timestamp. Pin the revision for an exact reproducible view.
+- PostgreSQL benchmarking uses synthetic local workloads. Peak RSS and a million-observation database run remain unmeasured.
+
+[Architecture decisions](adr/0001-local-evidence-and-time.md) · [Threat boundaries and recovery](security/deployment.md) · [Technical report](technical-report.md)
