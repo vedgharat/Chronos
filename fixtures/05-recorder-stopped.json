@@ -1,0 +1,13 @@
+{
+  "ConfigurationRecordersStatus": [
+    {
+      "arn": "arn:aws:config:us-east-1:111122223333:configuration-recorder/default/labfixtures",
+      "name": "default",
+      "lastStatus": "Success",
+      "lastStartTime": "2026-01-15T08:00:00Z",
+      "lastStopTime": "2026-01-15T10:30:00Z",
+      "lastStatusChangeTime": "2026-01-15T10:27:00Z",
+      "recording": false
+    }
+  ]
+}

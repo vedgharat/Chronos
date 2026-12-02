@@ -9,8 +9,8 @@ import (
 )
 
 var (
-	stamp = time.Date(2026, 1, 15, 11, 0, 0, 0, time.UTC)
-	bucketKey = domain.ResourceKey{Provider:"aws", Account:"111122223333", Region:"us-east-1", Type:"AWS::S3::Bucket", ID:"chronos-synthetic-evidence"}
+	stamp     = time.Date(2026, 1, 15, 11, 0, 0, 0, time.UTC)
+	bucketKey = domain.ResourceKey{Provider: "aws", Account: "111122223333", Region: "us-east-1", Type: "AWS::S3::Bucket", ID: "chronos-synthetic-evidence"}
 )
 
 func TestRuleEngineUsesRecordedFieldsAndUnknowns(t *testing.T) {
@@ -20,21 +20,21 @@ func TestRuleEngineUsesRecordedFieldsAndUnknowns(t *testing.T) {
 			"PublicAccessBlockConfiguration": "{\"blockPublicAcls\":true,\"ignorePublicAcls\":true,\"blockPublicPolicy\":false,\"restrictPublicBuckets\":true}",
 			"ServerSideEncryptionConfiguration": {"rules":[{"applyServerSideEncryptionByDefault":{"sseAlgorithm":"AES256"}}]}
 		}`),
-		Evidence: []domain.Ref{{ArtifactID:"capture",Locator:"/configurationItems/0"}},
+		Evidence: []domain.Ref{{ArtifactID: "capture", Locator: "/configurationItems/0"}},
 	}
-	for _, tc := range []struct{rule, result string}{{"s3-public-access-block","fail"}, {"s3-default-encryption","pass"}} {
-		f := findingFor(Findings(domain.Snapshot{At:stamp, Revision:1, Resources:[]domain.ResourceState{state}}), tc.rule)
+	for _, tc := range []struct{ rule, result string }{{"s3-public-access-block", "fail"}, {"s3-default-encryption", "pass"}} {
+		f := findingFor(Findings(domain.Snapshot{At: stamp, Revision: 1, Resources: []domain.ResourceState{state}}), tc.rule)
 		if f.Outcome != tc.result || f.Version == 0 || len(f.Evidence) == 0 {
 			t.Fatalf("unexpected evaluation: %+v", f)
 		}
 	}
 	state.Supplementary = json.RawMessage(`{"PublicAccessBlockConfiguration":{"blockPublicAcls":false}}`)
-	got := findingFor(Findings(domain.Snapshot{Resources:[]domain.ResourceState{state}}), "s3-public-access-block")
+	got := findingFor(Findings(domain.Snapshot{Resources: []domain.ResourceState{state}}), "s3-public-access-block")
 	if got.Outcome != "unknown" {
 		t.Fatalf("partial capture converted into a definite result: %+v", got)
 	}
 	state.Status, state.Provenance = "unknown", "conflicting"
-	got = findingFor(Findings(domain.Snapshot{Resources:[]domain.ResourceState{state}}), "s3-default-encryption")
+	got = findingFor(Findings(domain.Snapshot{Resources: []domain.ResourceState{state}}), "s3-default-encryption")
 	if got.Outcome != "unknown" {
 		t.Fatalf("conflict converted into a definite result: %+v", got)
 	}
@@ -51,13 +51,13 @@ func findingFor(findings []Finding, rule string) Finding {
 
 func TestSemanticDiffPreservesMissingAndJSONTypes(t *testing.T) {
 	before := domain.ResourceState{
-		Key: bucketKey, Status:"present", Provenance:"observed",
-		Configuration:json.RawMessage(`{"nullToMissing":null,"falseToZero":false,"unchanged":1.00,"order":[0,1],"a/b":{}}`),
+		Key: bucketKey, Status: "present", Provenance: "observed",
+		Configuration: json.RawMessage(`{"nullToMissing":null,"falseToZero":false,"unchanged":1.00,"order":[0,1],"a/b":{}}`),
 	}
 	after := before
 	after.Configuration = json.RawMessage(`{"falseToZero":0,"unchanged":1e0,"order":[1,0],"a/b":[]}`)
-	result := Compare(domain.Snapshot{At:stamp, Revision:1, Resources:[]domain.ResourceState{before}},
-		domain.Snapshot{At:stamp, Revision:2, Resources:[]domain.ResourceState{after}})
+	result := Compare(domain.Snapshot{At: stamp, Revision: 1, Resources: []domain.ResourceState{before}},
+		domain.Snapshot{At: stamp, Revision: 2, Resources: []domain.ResourceState{after}})
 	if !result.KnowledgeChanged || len(result.Changes) != 1 {
 		t.Fatalf("unexpected result: %+v", result)
 	}
@@ -83,13 +83,16 @@ func TestSemanticDiffPreservesMissingAndJSONTypes(t *testing.T) {
 }
 
 func TestFirstObservationDoesNotClaimCreationAndUnknownDoesNotClaimRemoval(t *testing.T) {
-	unknown := domain.ResourceState{Key:bucketKey, Status:"unknown", Provenance:"unknown"}
-	known := domain.ResourceState{Key:bucketKey, Status:"present", Provenance:"observed", Configuration:json.RawMessage(`{}`)}
-	deleted := domain.ResourceState{Key:bucketKey, Status:"deleted", Provenance:"observed"}
-	for _, tc := range []struct{ a,b domain.ResourceState; kind string }{
-		{unknown,known,"unknown_to_known"}, {known,unknown,"known_to_unknown"}, {known,deleted,"removed"}, {deleted,known,"added"},
+	unknown := domain.ResourceState{Key: bucketKey, Status: "unknown", Provenance: "unknown"}
+	known := domain.ResourceState{Key: bucketKey, Status: "present", Provenance: "observed", Configuration: json.RawMessage(`{}`)}
+	deleted := domain.ResourceState{Key: bucketKey, Status: "deleted", Provenance: "observed"}
+	for _, tc := range []struct {
+		a, b domain.ResourceState
+		kind string
+	}{
+		{unknown, known, "unknown_to_known"}, {known, unknown, "known_to_unknown"}, {known, deleted, "removed"}, {deleted, known, "added"},
 	} {
-		diff := Compare(domain.Snapshot{Resources:[]domain.ResourceState{tc.a}}, domain.Snapshot{Resources:[]domain.ResourceState{tc.b}})
+		diff := Compare(domain.Snapshot{Resources: []domain.ResourceState{tc.a}}, domain.Snapshot{Resources: []domain.ResourceState{tc.b}})
 		if len(diff.Changes) != 1 || diff.Changes[0].Kind != tc.kind {
 			t.Fatalf("unexpected %q -> %q comparison: %+v", tc.a.Status, tc.b.Status, diff)
 		}
@@ -99,24 +102,24 @@ func TestFirstObservationDoesNotClaimCreationAndUnknownDoesNotClaimRemoval(t *te
 func TestCorrelationRequiresMoreThanTimeAndPreservesCandidates(t *testing.T) {
 	prior := stamp.Add(-time.Hour)
 	state := domain.ResourceState{
-		Key:bucketKey, Status:"present", Provenance:"observed", ObservedAt:stamp, PreviousAt:&prior,
-		RelatedEvents: []string{"linked"}, Evidence: []domain.Ref{{ArtifactID:"config",Locator:"0"}},
+		Key: bucketKey, Status: "present", Provenance: "observed", ObservedAt: stamp, PreviousAt: &prior,
+		RelatedEvents: []string{"linked"}, Evidence: []domain.Ref{{ArtifactID: "config", Locator: "0"}},
 	}
 	record := func(id, outcome, op string, keys ...domain.ResourceKey) domain.Record {
-		return domain.Record{ID:id, SourceID:id, Provider:"aws", Account:bucketKey.Account, Region:bucketKey.Region, Kind:domain.Audit,
-			Outcome:outcome, Operation:op, Resources:keys, ObservedAt:stamp.Add(-time.Minute), Evidence: domain.Ref{ArtifactID:"log",Locator:id}}
+		return domain.Record{ID: id, SourceID: id, Provider: "aws", Account: bucketKey.Account, Region: bucketKey.Region, Kind: domain.Audit,
+			Outcome: outcome, Operation: op, Resources: keys, ObservedAt: stamp.Add(-time.Minute), Evidence: domain.Ref{ArtifactID: "log", Locator: id}}
 	}
 	otherAccount := bucketKey
 	otherAccount.Account = "999900006666"
 	results := Correlate(state, []domain.Record{
-		record("linked","succeeded","PutPublicAccessBlock"),
-		record("successful","succeeded","PutPublicAccessBlock", bucketKey),
-		record("failed","failed","PutPublicAccessBlock", bucketKey),
-		record("nearby-only","succeeded","PutPublicAccessBlock"),
-		record("different-scoped-bucket","succeeded","PutPublicAccessBlock",otherAccount),
-		record("operation-unknown","unknown","SomeUnrecognizedEvent",bucketKey),
+		record("linked", "succeeded", "PutPublicAccessBlock"),
+		record("successful", "succeeded", "PutPublicAccessBlock", bucketKey),
+		record("failed", "failed", "PutPublicAccessBlock", bucketKey),
+		record("nearby-only", "succeeded", "PutPublicAccessBlock"),
+		record("different-scoped-bucket", "succeeded", "PutPublicAccessBlock", otherAccount),
+		record("operation-unknown", "unknown", "SomeUnrecognizedEvent", bucketKey),
 	})
-	want := map[string]string{"linked":"direct", "successful":"strong", "failed":"insufficient", "operation-unknown":"possible"}
+	want := map[string]string{"linked": "direct", "successful": "strong", "failed": "insufficient", "operation-unknown": "possible"}
 	if len(results) != len(want) {
 		t.Fatalf("unexpected candidates: %+v", results)
 	}
@@ -129,23 +132,23 @@ func TestCorrelationRequiresMoreThanTimeAndPreservesCandidates(t *testing.T) {
 
 func TestRecordedSecurityIndicatorsAreBounded(t *testing.T) {
 	cases := []struct{ typ, rule, config, want string }{
-		{"AWS::EC2::SecurityGroup","sg-sensitive-world-ingress",`{"ipPermissions":[{"ipProtocol":"tcp","fromPort":22,"toPort":22,"ipRanges":["0.0.0.0/0"]}]}`,"fail"},
-		{"AWS::EC2::SecurityGroup","sg-sensitive-world-ingress",`{"ipPermissions":[{"ipProtocol":"-1","ipv6Ranges":[{"cidrIpv6":"::/0"}]}]}`,"fail"},
-		{"AWS::EC2::SecurityGroup","sg-sensitive-world-ingress",`{"ipPermissions":[{"ipProtocol":"tcp"}]}`,"unknown"},
-		{"AWS::EC2::SecurityGroup","sg-sensitive-world-ingress",`{"ipPermissions":[]}`,"pass"},
-		{"AWS::EC2::Instance","ec2-imdsv2",`{"metadataOptions":{"httpTokens":"required"}}`,"pass"},
-		{"AWS::RDS::DBInstance","rds-public-access",`{"publiclyAccessible":null}`,"unknown"},
-		{"AWS::RDS::DBInstance","rds-encryption",`{"storageEncrypted":false}`,"fail"},
-		{"AWS::CloudTrail::Trail","cloudtrail-logging",`{"isLogging":true}`,"pass"},
-		{"AWS::CloudTrail::Trail","cloudtrail-log-validation",`{"logFileValidationEnabled":true}`,"pass"},
-		{"AWS::IAM::Policy","iam-broad-action",`{"policyDocument":{"Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}}`,"fail"},
-		{"AWS::IAM::Policy","iam-broad-action",`{"policyDocument":{"Statement":{"Effect":"Allow","NotAction":"s3:*","Resource":"*"}}}`,"unknown"},
-		{"AWS::IAM::Policy","iam-broad-action",`{"policyDocument":{"Statement":{"Effect":"Allow","Action":["s3:Get*"],"Resource":"*"}}}`,"pass"},
+		{"AWS::EC2::SecurityGroup", "sg-sensitive-world-ingress", `{"ipPermissions":[{"ipProtocol":"tcp","fromPort":22,"toPort":22,"ipRanges":["0.0.0.0/0"]}]}`, "fail"},
+		{"AWS::EC2::SecurityGroup", "sg-sensitive-world-ingress", `{"ipPermissions":[{"ipProtocol":"-1","ipv6Ranges":[{"cidrIpv6":"::/0"}]}]}`, "fail"},
+		{"AWS::EC2::SecurityGroup", "sg-sensitive-world-ingress", `{"ipPermissions":[{"ipProtocol":"tcp"}]}`, "unknown"},
+		{"AWS::EC2::SecurityGroup", "sg-sensitive-world-ingress", `{"ipPermissions":[]}`, "pass"},
+		{"AWS::EC2::Instance", "ec2-imdsv2", `{"metadataOptions":{"httpTokens":"required"}}`, "pass"},
+		{"AWS::RDS::DBInstance", "rds-public-access", `{"publiclyAccessible":null}`, "unknown"},
+		{"AWS::RDS::DBInstance", "rds-encryption", `{"storageEncrypted":false}`, "fail"},
+		{"AWS::CloudTrail::Trail", "cloudtrail-logging", `{"isLogging":true}`, "pass"},
+		{"AWS::CloudTrail::Trail", "cloudtrail-log-validation", `{"logFileValidationEnabled":true}`, "pass"},
+		{"AWS::IAM::Policy", "iam-broad-action", `{"policyDocument":{"Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}}`, "fail"},
+		{"AWS::IAM::Policy", "iam-broad-action", `{"policyDocument":{"Statement":{"Effect":"Allow","NotAction":"s3:*","Resource":"*"}}}`, "unknown"},
+		{"AWS::IAM::Policy", "iam-broad-action", `{"policyDocument":{"Statement":{"Effect":"Allow","Action":["s3:Get*"],"Resource":"*"}}}`, "pass"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.rule+"/"+tc.want, func(t *testing.T) {
-			r := domain.ResourceState{Key:domain.ResourceKey{Type:tc.typ, ID:"synthetic"}, Status:"present", Provenance:"observed", Configuration:json.RawMessage(tc.config)}
-			got := findingFor(Findings(domain.Snapshot{Resources:[]domain.ResourceState{r}}), tc.rule)
+			r := domain.ResourceState{Key: domain.ResourceKey{Type: tc.typ, ID: "synthetic"}, Status: "present", Provenance: "observed", Configuration: json.RawMessage(tc.config)}
+			got := findingFor(Findings(domain.Snapshot{Resources: []domain.ResourceState{r}}), tc.rule)
 			if got.Outcome != tc.want {
 				t.Fatalf("want %s, got %+v", tc.want, got)
 			}

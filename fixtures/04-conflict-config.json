@@ -1,0 +1,61 @@
+{
+  "configurationItems": [
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::SecurityGroup",
+      "resourceId": "sg-054138c0958d2273d",
+      "configuration": {
+        "groupId": "sg-054138c0958d2273d",
+        "groupName": "batch-workers",
+        "vpcId": "vpc-0b85a1e4d9b538cd2",
+        "ipPermissions": [],
+        "ipPermissionsEgress": []
+      },
+      "relationships": [
+        {
+          "resourceType": "AWS::EC2::VPC",
+          "resourceId": "vpc-0b85a1e4d9b538cd2",
+          "relationshipName": "Is contained in Vpc"
+        }
+      ],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "batch-workers"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::SecurityGroup",
+      "resourceId": "sg-054138c0958d2273d",
+      "configuration": {
+        "groupId": "sg-054138c0958d2273d",
+        "groupName": "batch-workers",
+        "vpcId": "vpc-0b85a1e4d9b538cd2",
+        "ipPermissions": [],
+        "ipPermissionsEgress": [],
+        "description": "Divergent synthetic capture"
+      },
+      "relationships": [
+        {
+          "resourceType": "AWS::EC2::VPC",
+          "resourceId": "vpc-0b85a1e4d9b538cd2",
+          "relationshipName": "Is contained in Vpc"
+        }
+      ],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "batch-workers"
+    }
+  ]
+}

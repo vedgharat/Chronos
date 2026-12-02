@@ -1,0 +1,27 @@
+{
+  "configurationItems": [
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T10:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "2",
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "chronos-synthetic-evidence",
+      "configuration": "{\"name\":\"chronos-synthetic-evidence\",\"creationDate\":\"2026-01-15T09:00:00Z\",\"owner\":{\"id\":\"synthetic-canonical-owner\"}}",
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+      "resourceName": "chronos-synthetic-evidence",
+      "resourceCreationTime": "2026-01-15T09:00:00Z",
+      "supplementaryConfiguration": {
+        "PublicAccessBlockConfiguration": "{\"blockPublicAcls\":true,\"ignorePublicAcls\":true,\"blockPublicPolicy\":true,\"restrictPublicBuckets\":true}",
+        "ServerSideEncryptionConfiguration": "{\"rules\":[{\"applyServerSideEncryptionByDefault\":{\"sseAlgorithm\":\"AES256\"}}]}",
+        "BucketVersioningConfiguration": "{\"status\":\"Suspended\"}"
+      }
+    }
+  ]
+}

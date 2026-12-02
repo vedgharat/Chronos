@@ -77,6 +77,9 @@ func CoverageAt(records []domain.Record, at time.Time, revision int64) []domain.
 			if gap(item.Status) {
 				item.GapAt = &instant
 				item.GapEvidence = evidenceRefs(refs)
+				item.GapUntil = nil
+			} else if item.Status == "recording" && item.GapAt != nil && item.GapUntil == nil {
+				item.GapUntil = &instant
 			}
 		}
 		out = append(out, item)
@@ -103,7 +106,7 @@ func WithCoverage(state domain.ResourceState, coverage []domain.CoverageState) d
 		if item.Status == "resource_not_recorded" && state.ObservedAt.After(item.ObservedAt) {
 			continue
 		}
-		knownGapAfterCapture := item.Status == "recording" && item.GapAt != nil && state.ObservedAt.Before(item.ObservedAt)
+		knownGapAfterCapture := item.GapUntil != nil && state.ObservedAt.Before(*item.GapUntil)
 		if ongoing || knownGapAfterCapture {
 			affected = true
 			supporting = append(supporting, item.Evidence)

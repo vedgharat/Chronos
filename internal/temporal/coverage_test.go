@@ -25,6 +25,7 @@ func TestGapSurvivesRecordingResumptionUntilNextCapture(t *testing.T) {
 		coverage(15, 2, "stopped", nil),
 		coverage(30, 3, "recording", nil),
 		observation(bucket, 45, 4, "after", `{"value":2}`, domain.Configuration),
+		coverage(60, 4, "recording", nil),
 	}
 	tcs := []struct {
 		min  int
@@ -35,6 +36,7 @@ func TestGapSurvivesRecordingResumptionUntilNextCapture(t *testing.T) {
 		{20, 4, "unknown"},
 		{40, 4, "unknown"},
 		{50, 4, "last_known"},
+		{70, 4, "last_known"},
 		{20, 1, "last_known"},
 	}
 	for _, tc := range tcs {

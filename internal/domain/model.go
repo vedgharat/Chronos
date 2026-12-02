@@ -116,6 +116,7 @@ type CoverageState struct {
 	Frequency   string       `json:"frequency,omitempty"`
 	GapAt       *time.Time   `json:"gapAt,omitempty"`
 	GapEvidence []Ref        `json:"gapEvidence,omitempty"`
+	GapUntil    *time.Time   `json:"gapUntil,omitempty"`
 }
 
 type Snapshot struct {

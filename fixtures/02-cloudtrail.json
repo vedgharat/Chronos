@@ -1,0 +1,338 @@
+{
+  "Records": [
+    {
+      "eventVersion": "1.11",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLESYNTHETIC2:demo-session",
+        "arn": "arn:aws:sts::111122223333:assumed-role/SyntheticOperator/demo-session",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/demo/SyntheticOperator",
+            "accountId": "111122223333",
+            "userName": "SyntheticOperator"
+          },
+          "attributes": {
+            "mfaAuthenticated": "true",
+            "creationDate": "2026-01-15T08:45:00Z"
+          }
+        }
+      },
+      "eventTime": "2026-01-15T09:10:00Z",
+      "eventSource": "sts.amazonaws.com",
+      "eventName": "AssumeRole",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.26",
+      "userAgent": "ChronosSyntheticFixture/1.0",
+      "requestParameters": {
+        "roleArn": "arn:aws:iam::444455556666:role/demo/SyntheticReader",
+        "roleSessionName": "demo-cross-account"
+      },
+      "responseElements": null,
+      "requestID": "synthetic-request-17efc2e7",
+      "eventID": "17efc2e7-3dc6-41b7-9a12-22e5d4d5a461",
+      "readOnly": true,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "sharedEventID": "5b09fce3-7026-40da-86d2-ec67b7dbe424"
+    },
+    {
+      "eventVersion": "1.11",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLESYNTHETIC2:demo-session",
+        "arn": "arn:aws:sts::111122223333:assumed-role/SyntheticOperator/demo-session",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/demo/SyntheticOperator",
+            "accountId": "111122223333",
+            "userName": "SyntheticOperator"
+          },
+          "attributes": {
+            "mfaAuthenticated": "true",
+            "creationDate": "2026-01-15T08:45:00Z"
+          }
+        }
+      },
+      "eventTime": "2026-01-15T09:10:00Z",
+      "eventSource": "sts.amazonaws.com",
+      "eventName": "AssumeRole",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.26",
+      "userAgent": "ChronosSyntheticFixture/1.0",
+      "requestParameters": {
+        "roleArn": "arn:aws:iam::444455556666:role/demo/SyntheticReader",
+        "roleSessionName": "demo-cross-account"
+      },
+      "responseElements": null,
+      "requestID": "synthetic-request-851b2fa7",
+      "eventID": "851b2fa7-c97d-4efd-9aa1-239a0a9ec55e",
+      "readOnly": true,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "444455556666",
+      "eventCategory": "Management",
+      "sharedEventID": "5b09fce3-7026-40da-86d2-ec67b7dbe424"
+    },
+    {
+      "eventVersion": "1.11",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLESYNTHETIC2:demo-session",
+        "arn": "arn:aws:sts::111122223333:assumed-role/SyntheticOperator/demo-session",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/demo/SyntheticOperator",
+            "accountId": "111122223333",
+            "userName": "SyntheticOperator"
+          },
+          "attributes": {
+            "mfaAuthenticated": "true",
+            "creationDate": "2026-01-15T08:45:00Z"
+          }
+        }
+      },
+      "eventTime": "2026-01-15T10:20:00Z",
+      "eventSource": "ec2.amazonaws.com",
+      "eventName": "AuthorizeSecurityGroupIngress",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.26",
+      "userAgent": "ChronosSyntheticFixture/1.0",
+      "requestParameters": {
+        "groupId": "sg-03aa2845f0033b987",
+        "ipPermissions": {
+          "items": [
+            {
+              "ipProtocol": "tcp",
+              "fromPort": 443,
+              "toPort": 443,
+              "ipRanges": {
+                "items": [
+                  {
+                    "cidrIp": "10.94.0.0/16"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "responseElements": null,
+      "requestID": "synthetic-request-28474610",
+      "eventID": "28474610-ad4d-469e-90e9-d32d3f329830",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management"
+    },
+    {
+      "eventVersion": "1.11",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLESYNTHETIC2:demo-session",
+        "arn": "arn:aws:sts::111122223333:assumed-role/SyntheticOperator/demo-session",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/demo/SyntheticOperator",
+            "accountId": "111122223333",
+            "userName": "SyntheticOperator"
+          },
+          "attributes": {
+            "mfaAuthenticated": "true",
+            "creationDate": "2026-01-15T08:45:00Z"
+          }
+        }
+      },
+      "eventTime": "2026-01-15T10:52:00Z",
+      "eventSource": "s3.amazonaws.com",
+      "eventName": "PutBucketPublicAccessBlock",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.26",
+      "userAgent": "ChronosSyntheticFixture/1.0",
+      "requestParameters": {
+        "bucketName": "chronos-synthetic-evidence",
+        "PublicAccessBlockConfiguration": {
+          "blockPublicAcls": true,
+          "ignorePublicAcls": true,
+          "blockPublicPolicy": false,
+          "restrictPublicBuckets": true
+        }
+      },
+      "responseElements": null,
+      "requestID": "synthetic-request-f913c807",
+      "eventID": "f913c807-87bd-498e-bb31-df4d43b656f9",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "resources": [
+        {
+          "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+          "accountId": "111122223333",
+          "type": "AWS::S3::Bucket"
+        }
+      ]
+    },
+    {
+      "eventVersion": "1.11",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLESYNTHETIC2:demo-session",
+        "arn": "arn:aws:sts::111122223333:assumed-role/SyntheticOperator/demo-session",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/demo/SyntheticOperator",
+            "accountId": "111122223333",
+            "userName": "SyntheticOperator"
+          },
+          "attributes": {
+            "mfaAuthenticated": "true",
+            "creationDate": "2026-01-15T08:45:00Z"
+          }
+        }
+      },
+      "eventTime": "2026-01-15T11:20:00Z",
+      "eventSource": "s3.amazonaws.com",
+      "eventName": "PutBucketPublicAccessBlock",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.26",
+      "userAgent": "ChronosSyntheticFixture/1.0",
+      "requestParameters": {
+        "bucketName": "chronos-synthetic-evidence",
+        "PublicAccessBlockConfiguration": {
+          "blockPublicAcls": true,
+          "ignorePublicAcls": true,
+          "blockPublicPolicy": true,
+          "restrictPublicBuckets": true
+        }
+      },
+      "responseElements": null,
+      "requestID": "synthetic-request-7ae49e07",
+      "eventID": "7ae49e07-8f50-4b1a-b669-e0fbec1df461",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "resources": [
+        {
+          "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+          "accountId": "111122223333",
+          "type": "AWS::S3::Bucket"
+        }
+      ],
+      "errorCode": "AccessDenied",
+      "errorMessage": "Synthetic authorization failure"
+    },
+    {
+      "eventVersion": "1.11",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLESYNTHETIC2:demo-session",
+        "arn": "arn:aws:sts::111122223333:assumed-role/SyntheticOperator/demo-session",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/demo/SyntheticOperator",
+            "accountId": "111122223333",
+            "userName": "SyntheticOperator"
+          },
+          "attributes": {
+            "mfaAuthenticated": "true",
+            "creationDate": "2026-01-15T08:45:00Z"
+          }
+        }
+      },
+      "eventTime": "2026-01-15T12:17:00Z",
+      "eventSource": "s3.amazonaws.com",
+      "eventName": "GetBucketEncryption",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.26",
+      "userAgent": "ChronosSyntheticFixture/1.0",
+      "requestParameters": {
+        "bucketName": "chronos-synthetic-evidence"
+      },
+      "responseElements": null,
+      "requestID": "synthetic-request-50f9653b",
+      "eventID": "50f9653b-8dcf-42dc-bbd0-371118d14cea",
+      "readOnly": true,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "resources": [
+        {
+          "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+          "accountId": "111122223333",
+          "type": "AWS::S3::Bucket"
+        }
+      ]
+    },
+    {
+      "eventVersion": "1.11",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLESYNTHETIC2:demo-session",
+        "arn": "arn:aws:sts::111122223333:assumed-role/SyntheticOperator/demo-session",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/demo/SyntheticOperator",
+            "accountId": "111122223333",
+            "userName": "SyntheticOperator"
+          },
+          "attributes": {
+            "mfaAuthenticated": "true",
+            "creationDate": "2026-01-15T08:45:00Z"
+          }
+        }
+      },
+      "eventTime": "2026-01-15T12:48:00Z",
+      "eventSource": "s3.amazonaws.com",
+      "eventName": "PutBucketPublicAccessBlock",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.26",
+      "userAgent": "ChronosSyntheticFixture/1.0",
+      "requestParameters": {
+        "bucketName": "chronos-synthetic-evidence",
+        "PublicAccessBlockConfiguration": {
+          "blockPublicAcls": true,
+          "ignorePublicAcls": true,
+          "blockPublicPolicy": true,
+          "restrictPublicBuckets": true
+        }
+      },
+      "responseElements": null,
+      "requestID": "synthetic-request-3c6ad5a8",
+      "eventID": "3c6ad5a8-6b1c-49f1-85af-43fd55b954fb",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "resources": [
+        {
+          "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+          "accountId": "111122223333",
+          "type": "AWS::S3::Bucket"
+        }
+      ]
+    }
+  ]
+}

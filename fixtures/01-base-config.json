@@ -1,0 +1,430 @@
+{
+  "configurationItems": [
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::VPC",
+      "resourceId": "vpc-0b85a1e4d9b538cd2",
+      "configuration": {
+        "vpcId": "vpc-0b85a1e4d9b538cd2",
+        "cidrBlock": "10.94.0.0/16",
+        "state": "available",
+        "isDefault": false
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "forensics-lab"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::Subnet",
+      "resourceId": "subnet-034e1adc2c3f9e38e",
+      "configuration": {
+        "subnetId": "subnet-034e1adc2c3f9e38e",
+        "vpcId": "vpc-0b85a1e4d9b538cd2",
+        "cidrBlock": "10.94.10.0/24",
+        "availabilityZone": "us-east-1a",
+        "mapPublicIpOnLaunch": false
+      },
+      "relationships": [
+        {
+          "resourceType": "AWS::EC2::VPC",
+          "resourceId": "vpc-0b85a1e4d9b538cd2",
+          "relationshipName": "Is contained in Vpc"
+        }
+      ],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "lab-private-a"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::SecurityGroup",
+      "resourceId": "sg-03aa2845f0033b987",
+      "configuration": {
+        "groupId": "sg-03aa2845f0033b987",
+        "groupName": "application",
+        "vpcId": "vpc-0b85a1e4d9b538cd2",
+        "ipPermissions": [
+          {
+            "ipProtocol": "tcp",
+            "fromPort": 443,
+            "toPort": 443,
+            "ipRanges": [
+              {
+                "cidrIp": "10.94.0.0/16"
+              }
+            ],
+            "ipv6Ranges": []
+          }
+        ],
+        "ipPermissionsEgress": []
+      },
+      "relationships": [
+        {
+          "resourceType": "AWS::EC2::VPC",
+          "resourceId": "vpc-0b85a1e4d9b538cd2",
+          "relationshipName": "Is contained in Vpc"
+        }
+      ],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "application"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::SecurityGroup",
+      "resourceId": "sg-054138c0958d2273d",
+      "configuration": {
+        "groupId": "sg-054138c0958d2273d",
+        "groupName": "batch-workers",
+        "vpcId": "vpc-0b85a1e4d9b538cd2",
+        "ipPermissions": [],
+        "ipPermissionsEgress": []
+      },
+      "relationships": [
+        {
+          "resourceType": "AWS::EC2::VPC",
+          "resourceId": "vpc-0b85a1e4d9b538cd2",
+          "relationshipName": "Is contained in Vpc"
+        }
+      ],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "batch-workers"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::Instance",
+      "resourceId": "i-0b7a830cf7e3d62a1",
+      "configuration": {
+        "instanceId": "i-0b7a830cf7e3d62a1",
+        "instanceType": "t3.micro",
+        "state": {
+          "code": 16,
+          "name": "running"
+        },
+        "subnetId": "subnet-034e1adc2c3f9e38e",
+        "vpcId": "vpc-0b85a1e4d9b538cd2",
+        "metadataOptions": {
+          "httpEndpoint": "enabled",
+          "httpTokens": "required"
+        }
+      },
+      "relationships": [
+        {
+          "resourceType": "AWS::EC2::Subnet",
+          "resourceId": "subnet-034e1adc2c3f9e38e",
+          "relationshipName": "Is contained in Subnet"
+        },
+        {
+          "resourceType": "AWS::EC2::SecurityGroup",
+          "resourceId": "sg-03aa2845f0033b987",
+          "relationshipName": "Is associated with SecurityGroup"
+        }
+      ],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "lab-api"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::IAM::Role",
+      "resourceId": "AROAEXAMPLESYNTHETIC1",
+      "configuration": {
+        "roleId": "AROAEXAMPLESYNTHETIC1",
+        "roleName": "SyntheticReader",
+        "path": "/demo/",
+        "arn": "arn:aws:iam::111122223333:role/demo/SyntheticReader",
+        "assumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        }
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "SyntheticReader"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::RDS::DBInstance",
+      "resourceId": "db-QB4ABC7LDDBASIXAL32676KCQ4",
+      "configuration": {
+        "dBInstanceIdentifier": "lab-postgres",
+        "dbiResourceId": "db-QB4ABC7LDDBASIXAL32676KCQ4",
+        "engine": "postgres",
+        "storageEncrypted": true,
+        "publiclyAccessible": false,
+        "dBInstanceStatus": "available"
+      },
+      "relationships": [
+        {
+          "resourceType": "AWS::EC2::SecurityGroup",
+          "resourceId": "sg-03aa2845f0033b987",
+          "relationshipName": "Is associated with SecurityGroup"
+        }
+      ],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "lab-postgres",
+      "recordingFrequency": "DAILY"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "1",
+      "resourceType": "AWS::CloudTrail::Trail",
+      "resourceId": "arn:aws:cloudtrail:us-east-1:111122223333:trail/lab-management",
+      "configuration": {
+        "name": "lab-management",
+        "homeRegion": "us-east-1",
+        "isMultiRegionTrail": true,
+        "logFileValidationEnabled": true
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "lab-management"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "ResourceDiscovered",
+      "configurationStateId": "1",
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "chronos-synthetic-evidence",
+      "configuration": {
+        "name": "chronos-synthetic-evidence",
+        "creationDate": "2026-01-15T09:00:00Z",
+        "owner": {
+          "id": "synthetic-canonical-owner"
+        }
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+      "resourceName": "chronos-synthetic-evidence",
+      "resourceCreationTime": "2026-01-15T09:00:00Z",
+      "supplementaryConfiguration": {
+        "PublicAccessBlockConfiguration": "{\"blockPublicAcls\":true,\"ignorePublicAcls\":true,\"blockPublicPolicy\":true,\"restrictPublicBuckets\":true}",
+        "ServerSideEncryptionConfiguration": "{\"rules\":[{\"applyServerSideEncryptionByDefault\":{\"sseAlgorithm\":\"AES256\"}}]}",
+        "BucketVersioningConfiguration": "{\"status\":\"Enabled\"}"
+      }
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T11:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "3",
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "chronos-synthetic-evidence",
+      "configuration": {
+        "name": "chronos-synthetic-evidence",
+        "creationDate": "2026-01-15T09:00:00Z",
+        "owner": {
+          "id": "synthetic-canonical-owner"
+        }
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+      "resourceName": "chronos-synthetic-evidence",
+      "resourceCreationTime": "2026-01-15T09:00:00Z",
+      "supplementaryConfiguration": {
+        "PublicAccessBlockConfiguration": "{\"blockPublicAcls\":true,\"ignorePublicAcls\":true,\"blockPublicPolicy\":false,\"restrictPublicBuckets\":true}",
+        "ServerSideEncryptionConfiguration": "{\"rules\":[{\"applyServerSideEncryptionByDefault\":{\"sseAlgorithm\":\"AES256\"}}]}",
+        "BucketVersioningConfiguration": "{\"status\":\"Enabled\"}"
+      },
+      "relatedEvents": [
+        "f913c807-87bd-498e-bb31-df4d43b656f9"
+      ]
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T13:00:00Z",
+      "configurationItemStatus": "OK",
+      "configurationStateId": "4",
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "chronos-synthetic-evidence",
+      "configuration": {
+        "name": "chronos-synthetic-evidence",
+        "creationDate": "2026-01-15T09:00:00Z",
+        "owner": {
+          "id": "synthetic-canonical-owner"
+        }
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "ARN": "arn:aws:s3:::chronos-synthetic-evidence",
+      "resourceName": "chronos-synthetic-evidence",
+      "resourceCreationTime": "2026-01-15T09:00:00Z",
+      "supplementaryConfiguration": {
+        "PublicAccessBlockConfiguration": "{\"blockPublicAcls\":true,\"ignorePublicAcls\":true,\"blockPublicPolicy\":true,\"restrictPublicBuckets\":true}",
+        "ServerSideEncryptionConfiguration": "{\"rules\":[{\"applyServerSideEncryptionByDefault\":{\"sseAlgorithm\":\"AES256\"}}]}",
+        "BucketVersioningConfiguration": "{\"status\":\"Enabled\"}"
+      },
+      "relatedEvents": [
+        "3c6ad5a8-6b1c-49f1-85af-43fd55b954fb"
+      ]
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T09:00:00Z",
+      "configurationItemStatus": "ResourceDiscovered",
+      "configurationStateId": "1",
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "chronos-synthetic-rehydration",
+      "configuration": {
+        "name": "chronos-synthetic-rehydration",
+        "creationDate": "2026-01-15T09:00:00Z",
+        "owner": {
+          "id": "synthetic-canonical-owner"
+        }
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "ARN": "arn:aws:s3:::chronos-synthetic-rehydration",
+      "resourceName": "chronos-synthetic-rehydration",
+      "resourceCreationTime": "2026-01-15T09:00:00Z",
+      "supplementaryConfiguration": {
+        "PublicAccessBlockConfiguration": "{\"blockPublicAcls\":true,\"ignorePublicAcls\":true,\"blockPublicPolicy\":true,\"restrictPublicBuckets\":true}",
+        "ServerSideEncryptionConfiguration": "{\"rules\":[{\"applyServerSideEncryptionByDefault\":{\"sseAlgorithm\":\"AES256\"}}]}",
+        "BucketVersioningConfiguration": "{\"status\":\"Enabled\"}"
+      }
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T11:30:00Z",
+      "configurationItemStatus": "ResourceDeleted",
+      "configurationStateId": "2",
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "chronos-synthetic-rehydration",
+      "configuration": null,
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "ARN": "arn:aws:s3:::chronos-synthetic-rehydration",
+      "resourceName": "chronos-synthetic-rehydration",
+      "resourceCreationTime": "2026-01-15T09:00:00Z"
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T12:30:00Z",
+      "configurationItemStatus": "ResourceDiscovered",
+      "configurationStateId": "3",
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "chronos-synthetic-rehydration",
+      "configuration": {
+        "name": "chronos-synthetic-rehydration",
+        "creationDate": "2026-01-15T12:27:00Z",
+        "owner": {
+          "id": "synthetic-canonical-owner"
+        }
+      },
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "ARN": "arn:aws:s3:::chronos-synthetic-rehydration",
+      "resourceName": "chronos-synthetic-rehydration",
+      "resourceCreationTime": "2026-01-15T12:27:00Z",
+      "supplementaryConfiguration": {
+        "PublicAccessBlockConfiguration": "{\"blockPublicAcls\":true,\"ignorePublicAcls\":true,\"blockPublicPolicy\":true,\"restrictPublicBuckets\":true}",
+        "ServerSideEncryptionConfiguration": "{\"rules\":[{\"applyServerSideEncryptionByDefault\":{\"sseAlgorithm\":\"AES256\"}}]}",
+        "BucketVersioningConfiguration": "{\"status\":\"Enabled\"}"
+      }
+    },
+    {
+      "version": "1.3",
+      "awsAccountId": "111122223333",
+      "awsRegion": "us-east-1",
+      "configurationItemCaptureTime": "2026-01-15T10:30:00Z",
+      "configurationItemStatus": "ResourceNotRecorded",
+      "configurationStateId": "1",
+      "resourceType": "AWS::EC2::Instance",
+      "resourceId": "i-0bcda81680c0e9dc3",
+      "configuration": null,
+      "relationships": [],
+      "tags": {
+        "Environment": "synthetic-demo"
+      },
+      "resourceName": "unrecorded-lab-host"
+    }
+  ]
+}
