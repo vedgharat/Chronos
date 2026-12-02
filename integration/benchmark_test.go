@@ -13,6 +13,8 @@ import (
 	"chronos/internal/analysis"
 	"chronos/internal/domain"
 	"chronos/internal/persistence"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func BenchmarkPostgres(b *testing.B) {
@@ -102,6 +104,7 @@ func BenchmarkPostgres(b *testing.B) {
 
 	if os.Getenv("CHRONOS_BENCH_EXPLAIN") == "1" {
 		explainHistoricalRead(b, store, instant, fixedRevision, rows[1].Record.Resources[0])
+		explainApplicationPhases(b, store, instant, fixedRevision)
 	}
 }
 
@@ -157,5 +160,53 @@ func explainHistoricalRead(b *testing.B, store *persistence.Store, instant time.
 		rows.Close()
 		require(b, rows.Err())
 		b.Logf("%s point-in-time plan:\n%s", scope.label, strings.Join(plan, "\n"))
+	}
+}
+
+func explainApplicationPhases(b *testing.B, store *persistence.Store, instant time.Time, revision int64) {
+	b.Helper()
+	ctx := context.Background()
+	const sql = `SELECT v.state FROM resource_versions v JOIN resource_identities r
+		ON (r.workspace,r.id)=(v.workspace,v.resource_key)
+		WHERE v.workspace=$1 AND v.observed_during @> $2::timestamptz AND v.known_during @> $3::bigint
+		AND r.id>$4 AND ($5='' OR r.id=$5) AND ($6='' OR r.account=$6)
+		AND ($7='' OR r.region=$7) AND ($8='' OR r.resource_type=$8)
+		ORDER BY r.id LIMIT $9`
+	for _, phase := range []struct {
+		label string
+		op    func()
+	}{
+		{"resolve_revision", func() {
+			got, err := store.Resolve(ctx, "query", domain.Selection{Revision: &revision})
+			require(b, err)
+			if got != revision {
+				b.Fatalf("revision=%d", got)
+			}
+		}},
+		{"recorder_evidence", func() {
+			_, err := store.RecorderEvidence(ctx, "query", instant, revision, domain.Scope{})
+			require(b, err)
+		}},
+		{"prepared_range_read", func() {
+			rows, err := store.Pool.Query(ctx, sql, "query", instant, revision, "", "", "", "", "", 1000)
+			require(b, err)
+			_, err = pgx.CollectRows(rows, pgx.RowTo[domain.ResourceState])
+			require(b, err)
+		}},
+		{"custom_range_read", func() {
+			rows, err := store.Pool.Query(ctx, sql, pgx.QueryExecModeExec, "query", instant, revision, "", "", "", "", "", 1000)
+			require(b, err)
+			_, err = pgx.CollectRows(rows, pgx.RowTo[domain.ResourceState])
+			require(b, err)
+		}},
+	} {
+		samples := make([]time.Duration, 32)
+		for i := range samples {
+			begin := time.Now()
+			phase.op()
+			samples[i] = time.Since(begin)
+		}
+		slices.Sort(samples)
+		b.Logf("%s median of %d: %s", phase.label, len(samples), samples[len(samples)/2])
 	}
 }
