@@ -29,7 +29,7 @@ func Command() *cobra.Command {
 	root.PersistentFlags().StringVar(&c.workspace, "workspace", os.Getenv("CHRONOS_WORKSPACE"), "workspace identifier")
 	root.PersistentFlags().StringVar(&c.sessionFile, "session-file", env("CHRONOS_SESSION_FILE", ".local/client-session"), "private session file")
 	root.AddCommand(c.authCommand(), c.ingestCommand(), c.stateCommand(), c.diffCommand(),
-		c.resourceCommand(), c.caseCommand(), c.demoCommand(), c.importCommand(), c.awsCommand(), verifyCommand())
+		c.resourceCommand(), c.caseCommand(), c.demoCommand(), c.importCommand(), c.awsCommand(), verifyCommand(), c.healthCommand(), enrollmentTokenCommand())
 	return root
 }
 

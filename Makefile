@@ -1,5 +1,6 @@
 GO ?= $(if $(wildcard .tools/go/bin/go),$(CURDIR)/.tools/go/bin/go,go)
 NPM ?= npm
+GOFMT ?= $(if $(wildcard .tools/go/bin/gofmt),$(CURDIR)/.tools/go/bin/gofmt,gofmt)
 DOCKER ?= docker
 TOOLBIN ?= $(CURDIR)/.cache/binaries
 GO_VERSION := 1.27.4
@@ -66,7 +67,7 @@ test-e2e:
 	$(NPM) --prefix web run e2e
 
 lint:
-	@unformatted="$$(find cmd internal api db fixtures benchmarks integration -name '*.go' -print | xargs $(GO) fmt -n 2>/dev/null)"; 	test -z "$$unformatted" || { printf '%s\n' "$$unformatted"; exit 1; }
+	@unformatted="$$(find cmd internal api db fixtures benchmarks integration -name '*.go' -print | xargs $(GOFMT) -l)"; 	test -z "$$unformatted" || { printf '%s\n' "$$unformatted"; exit 1; }
 	$(GO) vet ./...
 	$(TOOLBIN)/staticcheck ./...
 	$(NPM) --prefix web run lint

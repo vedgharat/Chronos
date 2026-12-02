@@ -1,12 +1,12 @@
-import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
+import { tableFeatures, useTable, type ColumnDef, type RowData } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useRef } from 'react'
 import { Empty } from './ui'
 
 const features = tableFeatures({})
-export type DataColumn<T> = ColumnDef<typeof features, T>
+export type DataColumn<T extends RowData> = ColumnDef<typeof features, T>
 
-export function DataTable<T>({ data, columns, grid, height = 320, label, empty }: {
+export function DataTable<T extends RowData>({ data, columns, grid, height = 320, label, empty }: {
   data: T[]
   columns: DataColumn<T>[]
   grid: string

@@ -62,6 +62,7 @@ function NoteDialog({ at, onAdd }: { at: string; onAdd: (note: Note) => void }) 
         <Dialog.Description>Save an investigator observation with a UTC timestamp.</Dialog.Description>
         <form className="stack" onSubmit={event => {
           event.preventDefault()
+          event.stopPropagation()
           if (when && text.trim()) { onAdd({ at: when, text: text.trim() }); setOpen(false) }
         }}>
           <UTCInput name="Annotation time (UTC)" value={when} onChange={setWhen} />

@@ -1,9 +1,12 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,7 +15,9 @@ import (
 
 	"chronos/internal/analysis"
 	"chronos/internal/domain"
+	"chronos/internal/jobs"
 	"chronos/internal/persistence"
+	"chronos/internal/storage"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -51,6 +56,9 @@ func BenchmarkPostgres(b *testing.B) {
 			counter++
 		}
 		b.ReportMetric(float64(count*b.N)/b.Elapsed().Seconds(), "observations/s")
+	})
+	b.Run("evidence_pipeline", func(b *testing.B) {
+		benchmarkEvidencePipeline(b, store, rows[:min(count, 10000)])
 	})
 	b.Run("deduplicate", func(b *testing.B) {
 		counter := 0
@@ -106,6 +114,78 @@ func BenchmarkPostgres(b *testing.B) {
 		explainHistoricalRead(b, store, instant, fixedRevision, rows[1].Record.Resources[0])
 		explainApplicationPhases(b, store, instant, fixedRevision)
 	}
+}
+
+func benchmarkEvidencePipeline(b *testing.B, store *persistence.Store, rows []persistence.IntakeRow) {
+	b.Helper()
+	ctx := context.Background()
+	root := b.TempDir()
+	vault, err := storage.Open(filepath.Join(root, "evidence"))
+	require(b, err)
+	b.Cleanup(func() { _ = vault.Close() })
+	queue, err := jobs.New(store, vault, nil, nil, root, true)
+	require(b, err)
+	require(b, queue.Client.Start(ctx))
+	defer func() {
+		wait, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		require(b, queue.Client.Stop(wait))
+	}()
+	raw := benchmarkConfigJSON(b, rows)
+	counter := 0
+	timed(b, func() {
+		ws := fmt.Sprintf("evidence-%d", counter)
+		workspace(b, store, ws)
+		artifact, err := queue.Submit(ctx, ws, "benchmark", "synthetic.json", bytes.NewReader(raw))
+		require(b, err)
+		deadline, cancel := context.WithTimeout(ctx, 90*time.Second)
+		defer cancel()
+		var accepted int
+		require(b, waitUntil(deadline, func() (bool, error) {
+			result, err := store.Artifact(deadline, ws, artifact.ID)
+			if err != nil {
+				return false, err
+			}
+			if result.Status == "failed" || result.Status == "cancelled" {
+				return false, fmt.Errorf("benchmark artifact reached %s", result.Status)
+			}
+			if result.Summary != nil {
+				accepted = result.Summary.Accepted
+			}
+			return result.Status == "completed", nil
+		}))
+		if accepted != len(rows) {
+			b.Fatalf("benchmark normalized %d records, expected %d", accepted, len(rows))
+		}
+		counter++
+	})
+	b.ReportMetric(float64(len(rows)*b.N)/b.Elapsed().Seconds(), "observations/s")
+}
+
+func benchmarkConfigJSON(b *testing.B, rows []persistence.IntakeRow) []byte {
+	b.Helper()
+	var data bytes.Buffer
+	data.WriteString("{\"configurationItems\":[")
+	encoder := json.NewEncoder(&data)
+	for i, item := range rows {
+		if i > 0 {
+			data.WriteByte(',')
+		}
+		r := item.Record
+		key := r.Resources[0]
+		status := "OK"
+		if r.Kind == domain.Deletion {
+			status = "ResourceDeleted"
+		}
+		require(b, encoder.Encode(map[string]any{
+			"version": "1.3", "awsAccountId": key.Account, "awsRegion": key.Region,
+			"resourceType": key.Type, "resourceId": key.ID, "configurationItemCaptureTime": r.ObservedAt,
+			"configurationStateId": i + 1, "configurationItemStatus": status,
+			"configuration": r.Configuration, "relationships": r.Relationships,
+		}))
+	}
+	data.WriteString("]}")
+	return data.Bytes()
 }
 
 func benchPublish(b *testing.B, store *persistence.Store, ws, id string, rows []persistence.IntakeRow) {

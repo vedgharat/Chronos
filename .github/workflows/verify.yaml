@@ -1,0 +1,57 @@
+name: Verify
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CHRONOS_TEST_DATABASE_URL: postgres://chronos:local-integration-test@127.0.0.1:5432/chronos?sslmode=disable
+      CHRONOS_DATABASE_URL: postgres://chronos:local-integration-test@127.0.0.1:5432/chronos?sslmode=disable
+      CHRONOS_DEMO: "1"
+    services:
+      postgres:
+        image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+        env:
+          POSTGRES_DB: chronos
+          POSTGRES_USER: chronos
+          POSTGRES_PASSWORD: local-integration-test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U chronos -d chronos" --health-interval 2s --health-timeout 3s --health-retries 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.4
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+      - run: make bootstrap tools
+      - run: make lint test test-integration test-race build
+      - name: Install local Chromium
+        run: |
+          export PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/playwright"
+          cd web
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify the offline browser workflow
+        run: |
+          ./bin/server >server.log 2>&1 &
+          trap 'kill "$!" 2>/dev/null || true; rm -f server.log' EXIT
+          for _ in $(seq 1 30); do
+            if ./bin/chronos health >/dev/null; then break; fi
+            sleep 1
+          done
+          ./bin/chronos demo seed
+          make test-e2e
+      - name: Install Trivy
+        run: ./scripts/trivy-install.sh
+      - run: PATH="$PWD/.tools/trivy:$PATH" make security sbom
+      - run: make container-check

@@ -8,7 +8,7 @@ import { Coverage, paramsObject } from '../components/inspectors'
 import { KnowledgeField, ScopeFields } from '../components/selection'
 import { Badge, Empty, EvidenceLinks, Failure, Heading, PanelTitle, QueryFeedback, UTCInput, label } from '../components/ui'
 import { defaultTimes, formatTime } from '../time'
-import type { Artifact, CoverageState, Finding, Page, Selection } from '../types'
+import type { Artifact, CoverageState, Finding, Selection } from '../types'
 
 interface Overview {
   revision: number
