@@ -19,9 +19,6 @@ func cloudTrail(rec *domain.Record, o object) (string, string) {
 		rec.Account = account
 	}
 	if !supportedVersion(rec.SchemaVersion) {
-		// Never allow a new, unsupported schema to join the existing identity
-		// conflict set merely because it contains a familiar field name.
-		rec.SourceID = ""
 		return Unsupported, "unsupported CloudTrail schema version"
 	}
 	if !validIdentifier(rec.SourceID, 256) || !validIdentifier(rec.Operation, 256) || rec.ObservedAt.IsZero() {

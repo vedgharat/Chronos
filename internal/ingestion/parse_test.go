@@ -5,6 +5,9 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -126,4 +129,73 @@ func FuzzParse(f *testing.F) {
 		}
 		_ = Parse(t.Context(), bytes.NewReader(data), encoding, func(Item) error { return nil })
 	})
+}
+
+func TestUnsupportedSyntaxAndDatabaseValues(t *testing.T) {
+	input := `{"Records":[
+		{"eventID":"nul","eventTime":"2026-01-15T10:00:00Z","eventName":"Synthetic","requestParameters":{"some":"\u0000"}},
+		{"eventID":"magnitude","eventTime":"2026-01-15T10:00:00Z","eventName":"Synthetic","requestParameters":{"some":1e30000}},
+		{"eventID":"future","eventVersion":"9.0","eventTime":"2026-01-15T10:00:00Z","eventName":"Synthetic","recipientAccountId":"111122223333","awsRegion":"us-east-1"}]}`
+	items, err := readItems(t, input, "identity")
+	if err != nil || len(items) != 3 || items[0].Disposition != "rejected" || items[1].Disposition != "rejected" || items[2].Disposition != "unsupported" {
+		t.Fatalf("unexpected value interpretation: %+v, %v", items, err)
+	}
+	if rec := items[2].Record; rec.Kind != domain.Unsupported || rec.SourceID != "future" || rec.Account != "111122223333" {
+		t.Fatalf("unsupported event identity was dropped: %+v", rec)
+	}
+}
+
+func TestRecordReadBound(t *testing.T) {
+	input := `{"Records":[{"data":"` + strings.Repeat("x", MaxRecordBytes+10) + `"}]}`
+	items, err := readItems(t, input, "identity")
+	if len(items) != 0 || !errors.Is(err, ErrInputLimit) {
+		t.Fatalf("overlong record reached normalization: %+v, %v", items, err)
+	}
+}
+
+func TestCloudTrailResourceOwnerIsNotEventRecipient(t *testing.T) {
+	const input = `{"Records":[{"eventID":"shared-event","sharedEventID":"shared-activity","eventTime":"2026-01-15T10:00:00Z","eventName":"PutBucketPublicAccessBlock","eventSource":"s3.amazonaws.com","recipientAccountId":"111122223333","awsRegion":"us-east-1","resources":[{"ARN":"arn:aws:s3:::chronos-synthetic-evidence","type":"AWS::S3::Bucket","accountId":"444455556666"}],"requestParameters":{"bucketName":"chronos-synthetic-evidence"}}]}`
+	items, err := readItems(t, input, "identity")
+	if len(items) != 1 || err != nil {
+		t.Fatalf("event did not parse: %+v, %v", items, err)
+	}
+	rec := items[0].Record
+	if rec.Account != "111122223333" || len(rec.Resources) != 1 || rec.Resources[0].Account != "444455556666" {
+		t.Fatalf("event recipient was confused with the resource owner: %+v", rec)
+	}
+}
+
+func TestDemoFixturesHaveExpectedRecordKinds(t *testing.T) {
+	fixtures := []struct {
+		name  string
+		count int
+		last  domain.Kind
+	}{
+		{"01-base-config.json", 15, domain.Coverage},
+		{"02-cloudtrail.json", 7, domain.Audit},
+		{"03-late-config.json", 1, domain.Configuration},
+		{"04-conflict-config.json", 2, domain.Configuration},
+		{"05-recorder-stopped.json", 1, domain.Coverage},
+		{"06-recorder-resumed.json", 1, domain.Coverage},
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("..", "..", "fixtures", fixture.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			items, err := readItems(t, string(data), "identity")
+			if err != nil || len(items) != fixture.count {
+				t.Fatalf("expected %d rows, got %d with %v", fixture.count, len(items), err)
+			}
+			for _, item := range items {
+				if item.Disposition != Accepted {
+					t.Fatalf("unexpected disposition at %s: %s", item.Locator, item.Reason)
+				}
+			}
+			if last := items[len(items)-1].Record; last.Kind != fixture.last {
+				t.Fatalf("expected last item to be %s, got %s", fixture.last, last.Kind)
+			}
+		})
+	}
 }
