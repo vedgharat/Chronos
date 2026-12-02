@@ -125,6 +125,14 @@ var rules = []rule{
 	},
 }
 
+var rulesByType = func() map[string][]rule {
+	out := make(map[string][]rule)
+	for _, r := range rules {
+		out[r.resourceType] = append(out[r.resourceType], r)
+	}
+	return out
+}()
+
 // Findings evaluates only rules applicable to the named resource type. Each
 // result pins the rule version and the evidence quality of the selected state.
 func Findings(snapshot domain.Snapshot) []Finding {
@@ -139,18 +147,23 @@ func Findings(snapshot domain.Snapshot) []Finding {
 }
 
 func runRules(state domain.ResourceState) []Finding {
-	var result []Finding
+	specs := rulesByType[state.Key.Type]
+	if len(specs) == 0 {
+		return nil
+	}
+	result := make([]Finding, 0, len(specs))
 	resourceID := state.Key.Key()
-	input := configInput{config: object(state.Configuration), supplementary: object(state.Supplementary)}
-	for _, r := range rules {
-		if r.resourceType != state.Key.Type {
-			continue
-		}
+	evaluable := state.Status == "present" && (state.Provenance == "observed" || state.Provenance == "last_known" || state.Provenance == "derived")
+	var input configInput
+	if evaluable {
+		input = configInput{config: object(state.Configuration), supplementary: object(state.Supplementary)}
+	}
+	for _, r := range specs {
 		outcome, detail := unknown, "The available evidence does not establish the required resource state."
 		switch {
 		case state.Status == "deleted":
 			outcome, detail = notApplicable, "The eligible state reports deletion."
-		case state.Status == "present" && (state.Provenance == "observed" || state.Provenance == "last_known" || state.Provenance == "derived"):
+		case evaluable:
 			outcome, detail = r.evaluate(input)
 		}
 		id := sha256.Sum256([]byte(resourceID + "/" + r.id))

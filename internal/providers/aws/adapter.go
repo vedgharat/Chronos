@@ -23,7 +23,7 @@ const (
 	maxPages       = 100
 	defaultPages   = 25
 	maxWindow      = 7 * 24 * time.Hour
-	maxPageBytes   = 64 << 20
+	maxPageBytes   = 32 << 20
 	requestTimeout = 20 * time.Second
 	fetchTimeout   = 2 * time.Minute
 )

@@ -30,7 +30,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const [searchBox, setSearchBox] = useState('')
   const [search, setSearch] = useState('')
   const [activeResource, setActiveResource] = useState(query.get('resource') || '')
-  const rangeInvalid = +new Date(from) >= +new Date(to) || +new Date(to) - +new Date(from) > 31 * 86400000
+  const rangeInvalid = +new Date(from) >= +new Date(to) || +new Date(to) - +new Date(from) > 366 * 86400000
 
   const snapshotQuery = useEndpoint<Snapshot>(api, workspace.id, '/state' + selectionParams(selection))
   const revision = auditOnly ? selection.revision : snapshotQuery.data?.revision
@@ -65,8 +65,14 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
     { accessorKey: 'actor', header: 'Actor / source', cell: ({ row }) => <span title={row.original.actor || row.original.source}>
       {row.original.actor?.split('/').at(-1) || row.original.source}</span> },
     { accessorKey: 'kind', header: 'Category', cell: ({ row }) => <Badge value={row.original.kind} /> },
-    ...(auditOnly ? [{ accessorKey: 'outcome', header: 'Outcome', cell: ({ row }: { row: { original: EvidenceRecord } }) =>
-      <Badge value={row.original.outcome || 'unknown'} /> } satisfies DataColumn<EvidenceRecord>] : []),
+    ...(auditOnly ? [
+      { accessorKey: 'outcome', header: 'Outcome', cell: ({ row }) => <Badge value={row.original.outcome || 'unknown'} /> },
+      { id: 'resource', header: 'Resource', cell: ({ row }) => <span className="mono">{row.original.resources?.[0]?.id ?? 'Unknown'}</span> },
+      { accessorKey: 'account', header: 'Account', cell: ({ row }) => <span className="mono">{row.original.account || 'Unknown'}</span> },
+      { accessorKey: 'region', header: 'Region', cell: ({ row }) => <span className="mono">{row.original.region || 'Unknown'}</span> },
+      { id: 'evidence', header: 'Evidence', cell: ({ row }) => row.original.evidence?.artifactId
+        ? <Link className="text-button" to={'/evidence/' + row.original.evidence.artifactId}>Referenced</Link> : <Badge value="Unavailable" /> },
+    ] satisfies DataColumn<EvidenceRecord>[] : []),
   ]
 
   return <>
@@ -98,14 +104,14 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
           const form = new FormData(event.currentTarget)
           setActor(String(form.get('actor') ?? '').trim())
         }}>
-          <label className="field"><span>Actor</span><input name="actor" maxLength={256} placeholder="Identity filter" /></label>
-          <label className="field"><span>Search</span><input type="search" maxLength={160} value={searchBox}
+          <label className="field"><span>Actor</span><input name="actor" maxLength={128} placeholder="Identity filter" /></label>
+          <label className="field"><span>Search</span><input type="search" maxLength={128} value={searchBox}
             onChange={event => setSearchBox(event.target.value)} placeholder="Operation or resource" /></label>
           <button title="Apply search filters" className="button" aria-label="Apply search filters"><Search size={16} /></button>
         </form>
       </div>
     </section>
-    {rangeInvalid && <div className="notice notice--danger" role="alert">Choose a valid time range of up to 31 days.</div>}
+    {rangeInvalid && <div className="notice notice--danger" role="alert">Choose a valid time range of up to 366 days.</div>}
     {!auditOnly && <section className="panel event-chart-panel">
       <PanelTitle title="Historical activity" detail={<span className="selected-time"><CalendarClock size={14} /> {formatTime(selection.at)}
         {state && <><span>·</span><span aria-label="Resolved knowledge revision">Revision {state.revision}</span></>}</span>}
@@ -114,7 +120,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
       {!rangeInvalid && state && <TimelineChart records={records} from={from} to={to} at={selection.at}
         onSelect={event => inspect(event, true)} onTime={at => setSelection({ ...selection, at })} />}
     </section>}
-    <div className="split-layout">
+    <div className={auditOnly ? 'events-layout' : 'split-layout'}>
       <section className="panel content-panel">
         <PanelTitle title={auditOnly ? 'Audit events' : 'Activity records'} detail={timeline.data
           ? <span>{records.length} loaded · Revision {timeline.data.pages[0].revision ?? revision ?? 'unknown'}</span>
@@ -122,7 +128,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
         <QueryFeedback pending={timeline.isPending && !rangeInvalid && (auditOnly || !!state)}
           error={timeline.error} retry={() => void timeline.refetch()} />
         {timeline.data && !rangeInvalid && <DataTable data={records} columns={columns}
-          grid={auditOnly ? '105px minmax(135px,1.5fr) minmax(112px,1fr) 90px 86px' : '105px minmax(135px,1.5fr) minmax(112px,1fr) 112px'}
+          grid={auditOnly ? '92px minmax(155px,1.5fr) minmax(112px,1fr) 78px 86px minmax(120px,1fr) 118px 88px 94px' : '105px minmax(135px,1.5fr) minmax(112px,1fr) 112px'}
           label={auditOnly ? 'Audit events' : 'Historical activity records'} empty="No records match this selection." />}
         {timeline.hasNextPage && <div className="panel-actions"><button className="button button--small"
           disabled={timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>

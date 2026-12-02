@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowRight, Clock3, Database, GitCompareArrows, History, LayoutDashboard, ListTree, LogOut, Menu, Moon, Network, Settings2, ShieldCheck, Sun, Upload, Vault, X, FolderOpen } from 'lucide-react'
@@ -6,12 +6,16 @@ import { APIError, apiFor, requestJSON } from './api'
 import { WorkbenchContext } from './context'
 import { Badge, Failure, Loading } from './components/ui'
 import type { Identity, Workspace } from './types'
-import { TimelinePage } from './pages/Timeline'
-import { InfrastructurePage } from './pages/Infrastructure'
-import { ComparePage } from './pages/Compare'
-import { EvidencePage, ImportsPage } from './pages/Evidence'
-import { CaseDetail, InvestigationsPage } from './pages/Investigations'
-import { FindingsPage, OverviewPage, SettingsPage } from './pages/Overview'
+const TimelinePage = lazy(() => import('./pages/Timeline').then(page => ({ default: page.TimelinePage })))
+const InfrastructurePage = lazy(() => import('./pages/Infrastructure').then(page => ({ default: page.InfrastructurePage })))
+const ComparePage = lazy(() => import('./pages/Compare').then(page => ({ default: page.ComparePage })))
+const EvidencePage = lazy(() => import('./pages/Evidence').then(page => ({ default: page.EvidencePage })))
+const ImportsPage = lazy(() => import('./pages/Evidence').then(page => ({ default: page.ImportsPage })))
+const CaseDetail = lazy(() => import('./pages/Investigations').then(page => ({ default: page.CaseDetail })))
+const InvestigationsPage = lazy(() => import('./pages/Investigations').then(page => ({ default: page.InvestigationsPage })))
+const FindingsPage = lazy(() => import('./pages/Overview').then(page => ({ default: page.FindingsPage })))
+const OverviewPage = lazy(() => import('./pages/Overview').then(page => ({ default: page.OverviewPage })))
+const SettingsPage = lazy(() => import('./pages/Overview').then(page => ({ default: page.SettingsPage })))
 
 const publicAPI = apiFor()
 const navigation = [
@@ -95,7 +99,10 @@ export function App() {
     localStorage.setItem('chronos-theme', theme)
   }, [theme])
   useEffect(() => {
-    const expiry = () => { void client.invalidateQueries({ queryKey: ['session'] }) }
+    const expiry = () => {
+      client.removeQueries({ queryKey: ['workspace'] })
+      void client.invalidateQueries({ queryKey: ['session'] })
+    }
     window.addEventListener('chronos-session-expired', expiry)
     return () => window.removeEventListener('chronos-session-expired', expiry)
   }, [client])
@@ -166,7 +173,8 @@ function Shell({ identity, workspace, theme, onTheme, onWorkspace }: {
         </header>
         <main className="workspace" id="workbench">
           <Failure error={signOut.error} />
-          <Routes>
+          <Suspense fallback={<Loading text="Opening workspace view…" />}>
+            <Routes>
             <Route index element={<OverviewPage />} />
             <Route path="timeline" element={<TimelinePage key="timeline" />} />
             <Route path="events" element={<TimelinePage key="events" auditOnly />} />
@@ -180,7 +188,8 @@ function Shell({ identity, workspace, theme, onTheme, onWorkspace }: {
             <Route path="investigations/:id" element={<CaseDetail />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </main>
         <footer className="app-footer"><Activity size={14} /> Chronos <span aria-hidden> / </span> {workspace.demo
           ? <Badge value="Synthetic workspace" tone="warn" /> : <span>Self-hosted workbench</span>}</footer>

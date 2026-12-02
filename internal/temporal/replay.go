@@ -12,16 +12,16 @@ import (
 func Replay(records []domain.Record, at time.Time, revision int64) []domain.ResourceState {
 	at = Instant(at)
 	index := indexSources(records, &revision)
-	byResource := make(map[string]*replayResource)
+	byResource := make(map[domain.ResourceKey]*replayResource)
 	for _, record := range records {
 		if record.Revision > revision || !IdentifiesResource(record) {
 			continue
 		}
 		key := record.Resources[0]
-		resource, exists := byResource[key.Key()]
+		resource, exists := byResource[key]
 		if !exists {
 			resource = &replayResource{key: key, captures: make(map[time.Time][]domain.Record)}
-			byResource[key.Key()] = resource
+			byResource[key] = resource
 		}
 		if !stateObservation(record) {
 			continue
@@ -35,14 +35,9 @@ func Replay(records []domain.Record, at time.Time, revision int64) []domain.Reso
 			resource.captures[sourceAt] = append(resource.captures[sourceAt], record)
 		}
 	}
-	ids := make([]string, 0, len(byResource))
-	for id := range byResource {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	out := make([]domain.ResourceState, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, byResource[id].state(index, at))
+	out := make([]domain.ResourceState, 0, len(byResource))
+	for _, entry := range orderedIdentities(byResource) {
+		out = append(out, byResource[entry.key].state(index, at))
 	}
 	return out
 }

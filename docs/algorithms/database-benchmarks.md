@@ -1,0 +1,52 @@
+# Chronos benchmark report
+
+Measured against PostgreSQL 18.7 on Apple M4, macOS arm64 (Darwin 25.5.0), with Go 1.27.4 and GOMAXPROCS 10. PostgreSQL ran natively over a Unix socket. Each suite created and removed its own database. The source timestamps and resource identities came from a deterministic synthetic workload. No AWS service was contacted.
+
+## Reproduction
+
+Use a local PostgreSQL role with permission to create test databases. Set `CHRONOS_TEST_DATABASE_URL` to that instance or set `CHRONOS_TESTCONTAINERS=1` for the pinned local container.
+
+```sh
+CHRONOS_BENCH_OBSERVATIONS=10000 CHRONOS_BENCH_EXPLAIN=1 \
+  go test ./integration -v -run '^$' -bench '^BenchmarkPostgres$' -benchmem -benchtime=250ms
+
+go test ./internal/temporal -run '^$' \
+  -bench '^BenchmarkReferenceAndMaterialized$' -benchmem -benchtime=250ms
+```
+
+The database benchmark accepts 1,000–100,000 observations. Each experiment used four initial publication batches, with 100 distinct resources at 1,000 observations and 400 at 10,000. Their capture times interleave within a 53-minute window. Publication applies staged normalized records. The full pipeline benchmark includes raw bytes, the vault, transactional enqueueing, worker scheduling, validation, normalization and publication. It observes completion with a 10 ms polling interval. Deduplication imports known records as a new artifact and preserves each occurrence. A late import changes a single identity with an earlier capture. Comparison retrieves two snapshots and computes their structured differences.
+
+## PostgreSQL measurements
+
+| Operation | 1,000 observations / 100 resources | 10,000 observations / 400 resources |
+| --- | ---: | ---: |
+| Normalized publication throughput | 12,464 observations/s | 11,271 observations/s |
+| Full evidence pipeline throughput | Unmeasured | 6,312 observations/s |
+| Duplicate publication throughput | 52,103 observations/s | 43,171 observations/s |
+| Point-in-time read p50 / p95 | 24.81 / 25.00 ms | 12.95 / 25.96 ms |
+| Earlier knowledge-time read p50 / p95 | 24.61 / 25.01 ms | 13.10 / 14.00 ms |
+| Two-snapshot comparison mean | 47.79 ms | 28.66 ms |
+| Late single-resource publication p50 / p95 | 6.35 / 9.38 ms | 7.86 / 10.74 ms |
+| Database size increase after initial four batches | 6,848,512 bytes | 63,987,712 bytes |
+
+The 10,000-observation full pipeline ran one 1.58 s iteration with the 250 ms benchmark target. The read measurements used 12 to 21 samples per operation. The late evidence measurements used 45 and 74 samples. The machine also ran development work. These measurements are exploratory and give no scaling trend between the two workload sizes.
+
+At 10,000 observations the measured Go allocations were approximately 298 MB per complete pipeline iteration, 198 MB per normalized publication, 40 MB per duplicate publication, 1.11 MB per point-in-time read and 6.14 MB per two-snapshot comparison. These are cumulative allocation counts and size metrics from `-benchmem`. Peak resident memory, evidence-vault size and operating-system page cache use remain unmeasured. PostgreSQL size is the database's allocated size delta, including indexes and multiple retained knowledge versions. A 100,000 or 1,000,000 observation database workload remains unmeasured.
+
+### Query plans
+
+In `EXPLAIN ANALYZE`, the 10,000-observation workspace selection used the GiST exclusion index for both the observation timestamp and revision containment checks. It returned 400 rows through a bitmap heap scan and the resource identity join in 1.813 ms. The single-resource plan used the identity primary key and the same GiST index, returning one row in 0.046 ms. At 1,000 observations the corresponding SQL times were 0.383 ms and 0.048 ms.
+
+The separate warm diagnostics at 10,000 observations recorded 2.75 ms median for an application snapshot over 32 samples. The prepared and explicitly custom range-read medians were 2.44 ms and 2.38 ms. These runs gave no reason to change PostgreSQL's query execution mode.
+
+## Reference and materialized selection
+
+The in-memory benchmark uses 10,000 mixed records over 400 identity slots. The reference walks immutable evidence. The materialized variant filters precomputed intervals and applies read-time provenance. This isolates the algorithms from database transport and durable writes.
+
+| Mode | Mean time | Go allocation |
+| --- | ---: | ---: |
+| Replay one selection | 6.55 ms | 10.99 MB/op |
+| Filter precomputed ranges | 0.100 ms | 0.45 MB/op |
+| Project all intervals | 20.50 ms | 41.05 MB/op |
+
+See the projection invariants and limits in [Bitemporal reconstruction](temporal.md).

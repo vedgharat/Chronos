@@ -64,7 +64,7 @@ func TestLookupPaginationProducesIndependentIngestibleArtifacts(t *testing.T) {
 		maxPages: 2,
 		trail: lookupMock(func(_ context.Context, in *cloudtrail.LookupEventsInput) (*cloudtrail.LookupEventsOutput, error) {
 			calls++
-			if !in.StartTime.Equal(exampleWindow.From) || !in.EndTime.Equal(exampleWindow.To) || sdk.ToInt32(in.MaxResults) != 50 {
+			if !in.StartTime.Equal(exampleWindow.From) || !in.EndTime.Equal(exampleWindow.To) || sdk.ToInt32(in.MaxResults) != 25 {
 				t.Fatalf("lookup was unbounded: %+v", in)
 			}
 			out := &cloudtrail.LookupEventsOutput{Events: []trailtypes.Event{{CloudTrailEvent: sdk.String(event), EventId: sdk.String("fixture-audit")}}}

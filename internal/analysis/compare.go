@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"reflect"
@@ -176,6 +177,9 @@ func compareResource(before, after *domain.ResourceState, id, basis string) (Res
 func known(status string) bool { return status == "present" || status == "deleted" }
 
 func compareJSON(a, b json.RawMessage, supplementary bool) ([]FieldChange, bool) {
+	if bytes.Equal(a, b) {
+		return []FieldChange{}, false
+	}
 	left, ea := jsonvalue.Decode(a)
 	right, eb := jsonvalue.Decode(b)
 	if supplementary {

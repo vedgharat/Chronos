@@ -4,13 +4,15 @@ services:
     image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     environment:
       POSTGRES_DB: chronos
-      POSTGRES_USER: chronos
-      POSTGRES_PASSWORD: ${CHRONOS_POSTGRES_PASSWORD:?run make dev to initialize a private .env}
+      POSTGRES_USER: chronos_owner
+      POSTGRES_PASSWORD: ${CHRONOS_POSTGRES_ADMIN_PASSWORD:?run make dev to initialize a private .env}
+      CHRONOS_POSTGRES_PASSWORD: ${CHRONOS_POSTGRES_PASSWORD:?run make dev to initialize a private .env}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     volumes:
       - postgres:/var/lib/postgresql
+      - ./scripts/postgres/010-chronos-role.sh:/docker-entrypoint-initdb.d/010-chronos-role.sh:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "chronos", "-d", "chronos"]
+      test: ["CMD", "pg_isready", "-U", "chronos_owner", "-d", "chronos"]
       interval: 2s
       timeout: 2s
       retries: 30

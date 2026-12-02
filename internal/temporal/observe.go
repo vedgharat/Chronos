@@ -48,6 +48,7 @@ type identityIndex map[sourceIdentity]identityVersions
 type identityVersions struct {
 	fingerprint string
 	conflicting bool
+	firstRef    domain.Ref
 	refs        []domain.Ref
 }
 
@@ -75,9 +76,14 @@ func indexSources(records []domain.Record, revision *int64) identityIndex {
 		}
 		if !exists {
 			entry.fingerprint = fingerprint
+			entry.firstRef = record.Evidence
+		} else {
+			if entry.refs == nil {
+				entry.refs = []domain.Ref{entry.firstRef}
+			}
+			entry.refs = append(entry.refs, record.Evidence)
 		}
 		entry.conflicting = entry.conflicting || entry.fingerprint != fingerprint || record.IdentityConflict
-		entry.refs = append(entry.refs, record.Evidence)
 		index[key] = entry
 	}
 	return index
@@ -151,16 +157,19 @@ func mergeObservation(group []domain.Record, index identityIndex) domain.Resourc
 	var conflicts []string
 	refs := make([]domain.Ref, 0, len(group))
 	allEvents := make([]string, 0, len(first.RelatedEvents))
-	for _, record := range group {
+	for i, record := range group {
 		refs = append(refs, record.Evidence)
 		entry := index[identity(record)]
 		if entry.conflicting || record.IdentityConflict {
 			conflicts = append(conflicts, "Source identity has incompatible versions: "+record.SourceID)
 			refs = append(refs, entry.refs...)
 		}
-		other := snapshot(record)
-		if !sameState(first, other) {
-			conflicts = append(conflicts, "Observations disagree at the available timestamp precision.")
+		other := first
+		if i != 0 {
+			other = snapshot(record)
+			if !sameState(first, other) {
+				conflicts = append(conflicts, "Observations disagree at the available timestamp precision.")
+			}
 		}
 		allEvents = append(allEvents, other.RelatedEvents...)
 	}
@@ -184,6 +193,20 @@ func mergeObservation(group []domain.Record, index identityIndex) domain.Resourc
 		}
 	}
 	return first
+}
+
+type orderedIdentity struct {
+	key domain.ResourceKey
+	id  string
+}
+
+func orderedIdentities[V any](identities map[domain.ResourceKey]V) []orderedIdentity {
+	keys := make([]orderedIdentity, 0, len(identities))
+	for key := range identities {
+		keys = append(keys, orderedIdentity{key, key.Key()})
+	}
+	slices.SortFunc(keys, func(a, b orderedIdentity) int { return cmp.Compare(a.id, b.id) })
+	return keys
 }
 
 // Lifecycle keys anchored on a deletion boundary avoid treating name reuse as

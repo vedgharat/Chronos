@@ -14,7 +14,10 @@ export function formatTime(value?: string): string {
 export function formatClock(value?: string): string {
   return value && Number.isFinite(Date.parse(value)) ? clockLabels.format(new Date(value)) : 'Unknown'
 }
-export function toUtcInput(iso: string): string { return iso.slice(0, 19) }
+export function toUtcInput(iso: string): string {
+  const date = new Date(iso)
+  return Number.isFinite(+date) ? date.toISOString().slice(0, 19) : ''
+}
 export function fromUtcInput(value: string): string | undefined {
   if (!value) return undefined
   const date = new Date(value + 'Z')

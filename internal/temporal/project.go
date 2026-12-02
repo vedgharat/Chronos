@@ -19,28 +19,23 @@ type Version struct {
 // resource in records. The caller chooses a single durable knowledge cutoff.
 func Project(records []domain.Record) []Version {
 	index := indexSources(records, nil)
-	byKey := make(map[string][]domain.Record)
-	identities := make(map[string]domain.ResourceKey)
+	byKey := make(map[domain.ResourceKey][]domain.Record)
 	for _, record := range records {
 		if IdentifiesResource(record) {
-			key := record.Resources[0].Key()
-			identities[key] = record.Resources[0]
+			key := record.Resources[0]
 			if stateObservation(record) {
 				byKey[key] = append(byKey[key], record)
+			} else if _, exists := byKey[key]; !exists {
+				byKey[key] = nil
 			}
 		}
 	}
-	keys := make([]string, 0, len(identities))
-	for key := range identities {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	versions := make([]Version, 0, len(records)+len(keys))
-	for _, key := range keys {
-		if records := byKey[key]; len(records) > 0 {
+	versions := make([]Version, 0, len(records)+len(byKey))
+	for _, entry := range orderedIdentities(byKey) {
+		if records := byKey[entry.key]; len(records) > 0 {
 			versions = append(versions, projectResource(records, index)...)
 		} else {
-			versions = append(versions, Version{From: Minimum, State: unknown(identities[key])})
+			versions = append(versions, Version{From: Minimum, State: unknown(entry.key)})
 		}
 	}
 	return versions

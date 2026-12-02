@@ -17,7 +17,8 @@ export function KnowledgeField({ value, onChange }: { value: Selection; onChange
       <select aria-label="Knowledge revision" value={current} onChange={event => {
         const next = event.target.value
         setTimeMode(next === 'time')
-        onChange({ ...value, knownAt: undefined, revision: next === 'latest' || next === 'time' ? undefined : Number(next) })
+        onChange({ ...value, knownAt: next === 'time' ? value.knownAt ?? new Date().toISOString() : undefined,
+          revision: next === 'latest' || next === 'time' ? undefined : Number(next) })
       }}>
         <option value="latest">Latest knowledge</option>
         <option value="time">Known by UTC time</option>
@@ -28,7 +29,7 @@ export function KnowledgeField({ value, onChange }: { value: Selection; onChange
       </select>
     </label>
     {timeMode && <UTCInput name="Known by (UTC)" value={value.knownAt}
-      onChange={knownAt => onChange({ ...value, revision: undefined, knownAt })} />}
+      onChange={knownAt => { if (knownAt) onChange({ ...value, revision: undefined, knownAt }) }} />}
   </div>
 }
 

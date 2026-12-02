@@ -26,7 +26,7 @@ func (a *Adapter) CloudTrail(ctx context.Context, window Window, emit func([]byt
 			return page{}, err
 		}
 		output, err := a.trail.LookupEvents(ctx, &cloudtrail.LookupEventsInput{
-			StartTime: &from, EndTime: &to, NextToken: token, MaxResults: sdk.Int32(50),
+			StartTime: &from, EndTime: &to, NextToken: token, MaxResults: sdk.Int32(25),
 		})
 		if err != nil {
 			return page{}, fmt.Errorf("read CloudTrail event history: %w", err)

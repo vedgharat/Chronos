@@ -137,6 +137,7 @@ h4 { font-size: .95rem; font-weight: 620; }
 .scope-row { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 11px; }
 .split-layout, .even-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px,1fr); gap: 16px; align-items: start; }
 .even-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.events-layout { display: grid; gap: 16px; min-width: 0; }
 
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: .91rem; }
 .field > span { color: var(--muted); display: flex; align-items: center; gap: 5px; font-size: .83rem; font-weight: 530; }
@@ -300,8 +301,8 @@ input[type="file"]::file-selector-button { border: 1px solid var(--line-strong);
 }
 @media (max-width: 740px) {
   .shell { display: block; }
-  .sidebar { position: fixed; top: 0; left: -100%; width: 216px; }
-  .sidebar--open { left: 0; }
+  .sidebar { position: fixed; top: 0; left: -100%; width: 216px; visibility: hidden; }
+  .sidebar--open { left: 0; visibility: visible; }
   .mobile-toggle { display: inline-flex !important; }
   .scrim { display: block !important; position: fixed; inset: 0; z-index: 3; background: #090a0db3; }
   .workspace { padding: 18px 12px 24px; }
