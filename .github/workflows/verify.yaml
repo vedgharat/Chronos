@@ -34,6 +34,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
+          package-manager-cache: false
       - run: make bootstrap tools
       - run: make lint test test-integration test-race build
       - name: Install local Chromium
@@ -50,7 +51,7 @@ jobs:
             sleep 1
           done
           ./bin/chronos demo seed
-          make test-e2e
+          CHRONOS_PUBLIC_KEY_PATH="$PWD/.local/demo-data/trusted-public.pem" make test-e2e
       - name: Install Trivy
         run: ./scripts/trivy-install.sh
       - run: PATH="$PWD/.tools/trivy:$PATH" make security sbom
