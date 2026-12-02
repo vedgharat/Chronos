@@ -4,8 +4,11 @@ package jsonvalue
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"math/big"
 	"strings"
+	"unicode/utf8"
 )
 
 // Decode uses JSON number tokens to preserve their full precision.
@@ -16,7 +19,61 @@ func Decode(raw json.RawMessage) (any, error) {
 	if err := dec.Decode(&value); err != nil {
 		return nil, err
 	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("unexpected data after JSON value")
+	}
 	return value, nil
+}
+
+// DecodeUnique validates JSON serialized inside an evidence string. The outer
+// ingestion parser validates the enclosing record, which does not validate
+// the structure or object member names inside these strings.
+func DecodeUnique(raw json.RawMessage) (any, error) {
+	if len(raw) > 1<<20 || !utf8.Valid(raw) {
+		return nil, errors.New("invalid or oversized serialized JSON")
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := unique(dec, 0); err != nil {
+		return nil, err
+	}
+	return Decode(raw)
+}
+
+func unique(dec *json.Decoder, depth int) error {
+	if depth > 64 {
+		return errors.New("serialized JSON exceeds nesting limit")
+	}
+	token, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if n, ok := token.(json.Number); ok && len(n.String()) > 1024 {
+		return errors.New("serialized JSON exceeds number length limit")
+	}
+	opening, ok := token.(json.Delim)
+	if !ok {
+		return nil
+	}
+	var keys map[string]bool
+	if opening == '{' {
+		keys = make(map[string]bool)
+	}
+	for dec.More() {
+		if keys != nil {
+			token, err := dec.Token()
+			name, ok := token.(string)
+			if err != nil || !ok || keys[name] {
+				return errors.New("invalid or duplicate serialized JSON member")
+			}
+			keys[name] = true
+		}
+		if err := unique(dec, depth+1); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token()
+	return err
 }
 
 func EqualRaw(left, right json.RawMessage) bool {

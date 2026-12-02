@@ -176,7 +176,11 @@ func object(raw json.RawMessage) map[string]any {
 func decodedObject(value any) map[string]any {
 	if s, ok := value.(string); ok {
 		// A serialized supplementary field or policy may contain an object.
-		return object(json.RawMessage(s))
+		decoded, err := jsonvalue.DecodeUnique(json.RawMessage(s))
+		if err != nil {
+			return nil
+		}
+		value = decoded
 	}
 	result, _ := value.(map[string]any)
 	return result

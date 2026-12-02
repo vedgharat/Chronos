@@ -45,12 +45,14 @@ func TestSerializedSupplementaryMustBeUnambiguous(t *testing.T) {
 		`{"blockPublicAcls":true,"blockPublicAcls":false,"ignorePublicAcls":true,"blockPublicPolicy":true,"restrictPublicBuckets":true}`,
 		`{"blockPublicAcls":true,"ignorePublicAcls":true,"blockPublicPolicy":true,"restrictPublicBuckets":true} trailing`,
 	} {
-		raw, err := json.Marshal(map[string]string{"PublicAccessBlockConfiguration":value})
-		if err != nil { t.Fatal(err) }
-		state := domain.ResourceState{Key:bucketKey,Status:"present",Provenance:"observed",Supplementary:raw}
-		got := findingFor(runRules(state),"s3-public-access-block")
+		raw, err := json.Marshal(map[string]string{"PublicAccessBlockConfiguration": value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := domain.ResourceState{Key: bucketKey, Status: "present", Provenance: "observed", Supplementary: raw}
+		got := findingFor(runRules(state), "s3-public-access-block")
 		if got.Outcome != "unknown" {
-			t.Fatalf("invalid serialized supplementary JSON established a finding: %+v",got)
+			t.Fatalf("invalid serialized supplementary JSON established a finding: %+v", got)
 		}
 	}
 }
