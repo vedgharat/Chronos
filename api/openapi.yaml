@@ -5,7 +5,8 @@ info:
   version: 0.1.0
   description: >-
     Local workspace API for evidence intake, historical reconstruction, and investigation exports. Observation time
-    and knowledge revision are independent. Every authorized read resolves a workspace before accessing evidence.
+    and knowledge revision are independent. Workspace data requires an eligible membership. The request Host must
+    match the configured application origin. JSON request bodies are bounded to 256 KiB.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -46,6 +47,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Health"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
   "/readyz":
     get:
       operationId: getReadiness
@@ -63,6 +66,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Readiness"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '503':
           "$ref": "#/components/responses/Unavailable"
   "/metrics":
@@ -84,6 +89,8 @@ paths:
             text/plain:
               schema:
                 type: string
+        '400':
+          "$ref": "#/components/responses/BadRequest"
   "/openapi.yaml":
     get:
       operationId: getContract
@@ -101,6 +108,8 @@ paths:
             application/yaml:
               schema:
                 type: string
+        '400':
+          "$ref": "#/components/responses/BadRequest"
   "/api/v1/bootstrap":
     get:
       operationId: getBootstrap
@@ -118,6 +127,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Bootstrap"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '500':
           "$ref": "#/components/responses/InternalError"
         '503':
@@ -181,6 +192,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Session"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '404':
@@ -208,6 +221,8 @@ paths:
               "$ref": "#/components/headers/RequestID"
             Set-Cookie:
               "$ref": "#/components/headers/SessionCookie"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '403':
@@ -328,6 +343,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/WorkspacePage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '404':
@@ -381,6 +398,48 @@ paths:
           "$ref": "#/components/responses/InternalError"
         '503':
           "$ref": "#/components/responses/Unavailable"
+  "/api/v1/overview":
+    get:
+      operationId: getOverview
+      summary: Read evidence-backed workspace totals
+      tags:
+      - History
+      description: >-
+        Historical resource, coverage and finding totals use the selected observation time and revision, within
+        1,200 resources. Accounts count distinct workspace accounts visible at that revision. Artifact, integrity,
+        open-case and recent import totals reflect current workspace activity.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Overview"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
   "/api/v1/accounts":
     get:
       operationId: listAccounts
@@ -404,6 +463,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/AccountPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '404':
@@ -1110,6 +1171,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Artifact"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '404':
@@ -1141,6 +1204,8 @@ paths:
           headers:
             X-Request-ID:
               "$ref": "#/components/headers/RequestID"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '403':
@@ -1210,6 +1275,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Artifact"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '404':
@@ -1282,6 +1349,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/VerificationJob"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '403':
@@ -1344,6 +1413,8 @@ paths:
           headers:
             X-Request-ID:
               "$ref": "#/components/headers/RequestID"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '403':
@@ -1466,6 +1537,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Investigation"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '404':
@@ -1635,6 +1708,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Export"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '404':
@@ -1691,6 +1766,8 @@ paths:
           headers:
             X-Request-ID:
               "$ref": "#/components/headers/RequestID"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
         '403':
@@ -2433,6 +2510,62 @@ components:
       - provenance
       - relationships
       - evidence
+    Overview:
+      type: object
+      properties:
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        accounts:
+          type: integer
+          format: int64
+          minimum: 0
+        resources:
+          type: integer
+          format: int64
+          minimum: 0
+        artifacts:
+          type: integer
+          format: int64
+          minimum: 0
+        verified:
+          type: integer
+          format: int64
+          minimum: 0
+        findings:
+          type: integer
+          format: int64
+          minimum: 0
+        unknownFindings:
+          type: integer
+          format: int64
+          minimum: 0
+        activeInvestigations:
+          type: integer
+          format: int64
+          minimum: 0
+        coverage:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CoverageState"
+        recentImports:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Artifact"
+          maxItems: 5
+      required:
+      - at
+      - revision
+      - accounts
+      - resources
+      - artifacts
+      - verified
+      - findings
+      - unknownFindings
+      - activeInvestigations
+      - coverage
+      - recentImports
     CoverageState:
       type: object
       properties:
@@ -2597,7 +2730,14 @@ components:
         status:
           "$ref": "#/components/schemas/ResourceStatus"
         provenance:
-          "$ref": "#/components/schemas/Provenance"
+          type: string
+          enum:
+          - observed
+          - derived
+          - last_known
+          - conflicting
+          - unknown
+          - reference
         evidence:
           anyOf:
           - type: array

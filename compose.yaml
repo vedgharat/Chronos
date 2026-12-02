@@ -1,0 +1,44 @@
+name: chronos
+services:
+  postgres:
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    environment:
+      POSTGRES_DB: chronos
+      POSTGRES_USER: chronos
+      POSTGRES_PASSWORD: ${CHRONOS_POSTGRES_PASSWORD:?run make dev to initialize a private .env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "chronos", "-d", "chronos"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CHRONOS_DATABASE_URL: postgres://chronos:${CHRONOS_POSTGRES_PASSWORD:?run make dev to initialize a private .env}@postgres:5432/chronos?sslmode=disable
+      CHRONOS_ADDR: 0.0.0.0:8080
+      CHRONOS_ORIGIN: http://127.0.0.1:8080
+      CHRONOS_CONTAINER_LOOPBACK: "1"
+      CHRONOS_DATA: /data
+      CHRONOS_WEB: /web
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - evidence:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/chronos", "health"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+volumes:
+  postgres:
+  evidence:

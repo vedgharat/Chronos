@@ -129,7 +129,7 @@ function Shell({ identity, workspace, theme, onTheme, onWorkspace }: {
     },
   })
   const route = allRoutes.find(({ to }) => to === '/' ? location.pathname === '/' : location.pathname.startsWith(to))
-  return <WorkbenchContext.Provider value={{ identity, workspace, api }}>
+  return <WorkbenchContext.Provider value={{ identity, workspace, api, theme }}>
     <a className="skip-link" href="#workbench">Skip to workbench</a>
     <div className="shell">
       {navOpened && <button type="button" className="scrim" aria-label="Close menu" onClick={() => setNavOpened(false)} />}

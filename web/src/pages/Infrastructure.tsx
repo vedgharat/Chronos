@@ -1,10 +1,9 @@
 import { Network, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { ColumnDef } from '@tanstack/react-table'
 import { selectionParams, useEndpoint } from '../api'
 import { useWorkbench } from '../context'
-import { DataTable } from '../components/DataTable'
+import { DataTable, type DataColumn } from '../components/DataTable'
 import { ResourceInspector } from '../components/inspectors'
 import { KnowledgeField, ScopeFields } from '../components/selection'
 import { TopologyGraph } from '../components/TopologyGraph'
@@ -44,7 +43,7 @@ export function InfrastructurePage() {
     return !term || [item.key.id, item.key.type, item.name ?? ''].some(value => value.toLowerCase().includes(term))
   }), [active, search])
   const inspected = detail.data ?? active?.resources?.find(item => item.id === selected)
-  const columns: ColumnDef<ResourceState>[] = [
+  const columns: DataColumn<ResourceState>[] = [
     { id: 'resource', header: 'Resource', cell: ({ row }) => row.original.id
       ? <button className="text-button" onClick={() => setSelected(row.original.id!)}>{row.original.name || row.original.key.id}</button>
       : <span>{row.original.name || row.original.key.id}</span> },

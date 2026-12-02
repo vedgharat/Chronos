@@ -1,10 +1,9 @@
 import { Activity, ArrowRight, CalendarClock, Filter, History, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { ColumnDef } from '@tanstack/react-table'
 import { items, parameters, selectionParams, useEndpoint, usePaged } from '../api'
 import { useWorkbench } from '../context'
-import { DataTable } from '../components/DataTable'
+import { DataTable, type DataColumn } from '../components/DataTable'
 import { Coverage, paramsObject, RecordInspector, ResourceInspector } from '../components/inspectors'
 import { KnowledgeField, ScopeFields } from '../components/selection'
 import { TimelineChart } from '../components/TimelineChart'
@@ -33,14 +32,14 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const [activeResource, setActiveResource] = useState(query.get('resource') || '')
   const rangeInvalid = +new Date(from) >= +new Date(to) || +new Date(to) - +new Date(from) > 31 * 86400000
 
-  const snapshotQuery = useEndpoint<Snapshot>(api, workspace.id, '/state' + selectionParams(selection), { enabled: !auditOnly })
+  const snapshotQuery = useEndpoint<Snapshot>(api, workspace.id, '/state' + selectionParams(selection))
   const revision = auditOnly ? selection.revision : snapshotQuery.data?.revision
   const pinned = revision === undefined ? selection : { ...selection, knownAt: undefined, revision }
   const graph = useEndpoint<Graph>(api, workspace.id, '/topology' + selectionParams(pinned), { enabled: !auditOnly && !!snapshotQuery.data })
   const timeline = usePaged<EvidenceRecord>(
     api, workspace.id, (auditOnly ? '/events' : '/timeline') + parameters({
       from, to, revision, knownAt: pinned.knownAt, kind: auditOnly ? undefined : kind,
-      actor, search, account: selection.scope?.account, region: selection.scope?.region, resource: activeResource, limit: 100,
+      actor, search, account: selection.scope?.account, region: selection.scope?.region, type: selection.scope?.type, resource: activeResource, limit: 100,
     }),
     { enabled: !rangeInvalid && (auditOnly || !!snapshotQuery.data) },
   )
@@ -59,7 +58,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
 
   function inspectResource(id: string) { setCurrentResource(id); setSelectionMode('resource') }
 
-  const columns: ColumnDef<EvidenceRecord>[] = [
+  const columns: DataColumn<EvidenceRecord>[] = [
     { accessorKey: 'observedAt', header: 'Source time', cell: ({ row }) => <span className="mono">{formatClock(row.original.observedAt)}</span> },
     { accessorKey: 'operation', header: 'Operation', cell: ({ row }) => <button className="text-button"
       title={row.original.operation} onClick={() => inspect(row.original)}>{row.original.operation || row.original.kind}</button> },
@@ -67,7 +66,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
       {row.original.actor?.split('/').at(-1) || row.original.source}</span> },
     { accessorKey: 'kind', header: 'Category', cell: ({ row }) => <Badge value={row.original.kind} /> },
     ...(auditOnly ? [{ accessorKey: 'outcome', header: 'Outcome', cell: ({ row }: { row: { original: EvidenceRecord } }) =>
-      <Badge value={row.original.outcome || 'unknown'} /> } satisfies ColumnDef<EvidenceRecord>] : []),
+      <Badge value={row.original.outcome || 'unknown'} /> } satisfies DataColumn<EvidenceRecord>] : []),
   ]
 
   return <>
@@ -86,7 +85,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
         <KnowledgeField value={selection} onChange={setSelection} />
       </div>
       <div className="control-row scope-row">
-        <ScopeFields value={selection.scope} onChange={scope => setSelection({ ...selection, scope })} />
+        <ScopeFields value={selection.scope} onChange={scope => { setSelection({ ...selection, scope }); setActiveResource('') }} includeType />
         {!auditOnly && <label className="field"><span><Filter size={13} /> Category</span><select value={kind} onChange={event => setKind(event.target.value)}>
           <option value="">All categories</option>{groups.map(group => <option key={group} value={group}>{group}</option>)}</select></label>}
         <label className="field"><span>Resource</span><select value={activeResource} onChange={event => setActiveResource(event.target.value)}>

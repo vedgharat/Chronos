@@ -187,6 +187,14 @@ func explainApplicationPhases(b *testing.B, store *persistence.Store, instant ti
 			_, err := store.RecorderEvidence(ctx, "query", instant, revision, domain.Scope{})
 			require(b, err)
 		}},
+		{"latest_snapshot", func() {
+			_, err := store.Snapshot(ctx, "query", domain.Selection{At: instant}, "", "", 1000)
+			require(b, err)
+		}},
+		{"pinned_snapshot", func() {
+			_, err := store.Snapshot(ctx, "query", domain.Selection{At: instant, Revision: &revision}, "", "", 1000)
+			require(b, err)
+		}},
 		{"prepared_range_read", func() {
 			rows, err := store.Pool.Query(ctx, sql, "query", instant, revision, "", "", "", "", "", 1000)
 			require(b, err)

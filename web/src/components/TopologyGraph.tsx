@@ -4,8 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Graph, GraphEdge, GraphNode } from '../types'
 import { Badge, Empty, EvidenceLinks } from './ui'
 import { formatTime } from '../time'
+import { useWorkbench } from '../context'
 
 export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id: string) => void }) {
+  const { theme } = useWorkbench()
   const element = useRef<HTMLDivElement>(null)
   const instance = useRef<Core>(null)
   const [search, setSearch] = useState('')
@@ -39,7 +41,7 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
         { selector: 'node', style: {
           label: 'data(label)', color: color('--text'), 'font-family': 'Geist Variable, sans-serif', 'font-size': 10,
           'background-color': color('--surface-raised'), 'border-color': color('--graph-node'), 'border-width': 2,
-          'text-margin-y': -8, 'text-valign': 'bottom', 'text-wrap': 'ellipsis', 'text-max-width': 100, width: 29, height: 29,
+          'text-margin-y': -8, 'text-valign': 'bottom', 'text-wrap': 'ellipsis', 'text-max-width': '100px', width: 29, height: 29,
         } },
         { selector: 'node[status = "unknown"], node[status = "deleted"]', style: { 'border-style': 'dashed', 'border-color': color('--warn') } },
         { selector: 'node[provenance = "conflicting"]', style: { 'border-color': color('--danger') } },
@@ -57,7 +59,7 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
     observer.observe(container)
     instance.current = graphView
     return () => { observer.disconnect(); graphView.destroy(); instance.current = null }
-  }, [graph])
+  }, [graph, theme])
 
   useEffect(() => {
     const current = instance.current

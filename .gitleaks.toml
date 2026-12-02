@@ -1,0 +1,13 @@
+[extend]
+useDefault = true
+
+[allowlist]
+paths = [
+  '''^\.cache/''',
+  '''^\.tools/''',
+  '''^\.local/''',
+  '''^\.git/''',
+  '''^web/node_modules/''',
+  '''^web/dist/''',
+  '''^bin/''',
+]

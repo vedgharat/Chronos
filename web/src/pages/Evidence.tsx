@@ -2,15 +2,14 @@ import { Download, FileCheck, FileUp, FolderPlus, ShieldCheck, Upload } from 'lu
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { ColumnDef } from '@tanstack/react-table'
 import { items, parameters, requestJSON, useEndpoint, usePaged } from '../api'
 import { useWorkbench } from '../context'
-import { DataTable } from '../components/DataTable'
+import { DataTable, type DataColumn } from '../components/DataTable'
 import { Badge, Empty, Failure, Heading, PanelTitle, QueryFeedback, humanBytes } from '../components/ui'
 import { defaultTimes, formatTime } from '../time'
 import type { Artifact, Occurrence } from '../types'
 
-function artifactColumns(imports: boolean, select: (artifact: Artifact) => void): ColumnDef<Artifact>[] {
+function artifactColumns(imports: boolean, select: (artifact: Artifact) => void): DataColumn<Artifact>[] {
   return [
     { accessorKey: 'locator', header: 'Original locator', cell: ({ row }) => imports
       ? <button className="text-button" onClick={() => select(row.original)}>{row.original.locator}</button>

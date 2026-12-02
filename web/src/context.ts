@@ -6,6 +6,7 @@ export const WorkbenchContext = createContext<{
   identity: Identity
   workspace: Workspace
   api: API
+  theme: string
 } | null>(null)
 
 export function useWorkbench() {

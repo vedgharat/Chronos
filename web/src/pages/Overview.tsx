@@ -8,52 +8,51 @@ import { Coverage, paramsObject } from '../components/inspectors'
 import { KnowledgeField, ScopeFields } from '../components/selection'
 import { Badge, Empty, EvidenceLinks, Failure, Heading, PanelTitle, QueryFeedback, UTCInput, label } from '../components/ui'
 import { defaultTimes, formatTime } from '../time'
-import type { Account, Artifact, Finding, Investigation, Page, Selection, Snapshot } from '../types'
+import type { Artifact, CoverageState, Finding, Page, Selection } from '../types'
+
+interface Overview {
+  revision: number
+  accounts: number
+  resources: number
+  artifacts: number
+  verified: number
+  findings: number
+  unknownFindings: number
+  activeInvestigations: number
+  coverage: CoverageState[]
+  recentImports: Artifact[]
+}
 
 export function OverviewPage() {
   const { api, workspace } = useWorkbench()
   const [selection] = useState<Selection>(() => ({ at: defaultTimes(workspace.demo).at }))
-  const query = useEndpoint<Snapshot>(api, workspace.id, '/state' + selectionParams(selection))
+  const query = useEndpoint<Overview>(api, workspace.id, '/overview' + selectionParams(selection))
   const snapshot = query.data
-  const revision = snapshot?.revision
-  const findings = useEndpoint<Page<Finding>>(api, workspace.id, '/findings' + selectionParams({ ...selection, revision }), { enabled: revision !== undefined })
-  const accounts = useEndpoint<Page<Account>>(api, workspace.id, '/accounts')
-  const artifacts = useEndpoint<Page<Artifact>>(api, workspace.id, '/evidence?limit=100')
-  const cases = useEndpoint<Page<Investigation>>(api, workspace.id, '/investigations?limit=100')
-  const accountCount = new Set((accounts.data?.items ?? []).map(item => item.account)).size
-  const accountRegions = accounts.data?.items?.length ?? 0
-  const ruleFailures = findings.data?.items?.filter(item => item.outcome === 'fail').length ?? 0
-  const activeCases = cases.data?.items?.filter(item => item.status === 'open').length ?? 0
-  const verified = artifacts.data?.items?.filter(item => item.integrity === 'verified').length ?? 0
   const cards = [
-    { label: 'Recorded accounts', number: accounts.data ? accountCount : '—', caption: `${accountRegions} account / region entries`, icon: Database, to: '/settings' },
-    { label: 'Reconstructed resources', number: snapshot ? `${snapshot.resources?.length ?? 0}${snapshot.nextCursor ? '+' : ''}` : '—', caption: revision !== undefined ? `Revision ${revision}` : 'Selected observation', icon: Network, to: '/infrastructure' },
-    { label: 'Failing rule evaluations', number: findings.data ? `${ruleFailures}${findings.data.nextCursor ? '+' : ''}` : '—', caption: 'Historical configuration checks', icon: ShieldCheck, to: '/findings' },
-    { label: 'Original artifacts', number: artifacts.data ? `${artifacts.data.items?.length ?? 0}${artifacts.data.nextCursor ? '+' : ''}` : '—', caption: `${verified} verified on first page`, icon: Vault, to: '/evidence' },
-    { label: 'Open investigations', number: cases.data ? `${activeCases}${cases.data.nextCursor ? '+' : ''}` : '—', caption: 'Workspace cases', icon: FolderOpen, to: '/investigations' },
-    { label: 'Knowledge revision', number: revision ?? '—', caption: formatTime(selection.at), icon: GitBranch, to: '/timeline' },
+    { label: 'Recorded accounts', number: snapshot?.accounts, caption: 'Observed account identities', icon: Database, to: '/settings' },
+    { label: 'Reconstructed resources', number: snapshot?.resources, caption: snapshot ? `Revision ${snapshot.revision}` : 'Selected observation', icon: Network, to: '/infrastructure' },
+    { label: 'Failing rule evaluations', number: snapshot?.findings, caption: snapshot ? `${snapshot.unknownFindings} unknown evaluations` : 'Historical configuration checks', icon: ShieldCheck, to: '/findings' },
+    { label: 'Original artifacts', number: snapshot?.artifacts, caption: snapshot ? `${snapshot.verified} integrity verified` : 'Content-addressed evidence', icon: Vault, to: '/evidence' },
+    { label: 'Open investigations', number: snapshot?.activeInvestigations, caption: 'Workspace cases', icon: FolderOpen, to: '/investigations' },
+    { label: 'Knowledge revision', number: snapshot?.revision, caption: formatTime(selection.at), icon: GitBranch, to: '/timeline' },
   ]
   return <>
     <Heading title="Overview" description="Recorded infrastructure, security findings, and evidence in this workspace."
       actions={<Link className="button button--primary" to="/timeline"><Activity size={16} /> Open timeline <ArrowRight size={16} /></Link>} />
     {workspace.demo && <div className="notice"><Activity size={17} /><div><strong>Synthetic investigation</strong>
       <p>Review the 15 January 2026 configuration regression and compare earlier knowledge revisions as delayed evidence arrives.</p></div></div>}
-    <Failure error={query.error} retry={() => void query.refetch()} />
-    <Failure error={findings.error} retry={() => void findings.refetch()} />
-    <Failure error={accounts.error} retry={() => void accounts.refetch()} />
-    <Failure error={artifacts.error} retry={() => void artifacts.refetch()} />
-    <Failure error={cases.error} retry={() => void cases.refetch()} />
+    <QueryFeedback pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     <div className="stats-grid">
       {cards.map(({ label, number, caption, icon: Icon, to }) => <Link key={label} to={to} className="panel stat">
         <div className="stat__head"><span>{label}</span><Icon size={18} /></div>
-        <strong>{number}</strong><span>{caption}</span>
+        <strong>{number ?? '—'}</strong><span>{caption}</span>
       </Link>)}
     </div>
     <div className="even-layout">
       <section className="panel content-panel">
         <PanelTitle title="Recent imports" action={<Link className="button button--small" to="/imports">All imports <ArrowRight size={14} /></Link>} />
-        {artifacts.data && !artifacts.data.items?.length && <Empty>No evidence has been imported.</Empty>}
-        <ul className="link-list">{(artifacts.data?.items ?? []).slice(0, 6).map(item => <li key={item.id}><Link to={'/evidence/' + item.id}>
+        {snapshot && !snapshot.recentImports?.length && <Empty>No evidence has been imported.</Empty>}
+        <ul className="link-list">{(snapshot?.recentImports ?? []).map(item => <li key={item.id}><Link to={'/evidence/' + item.id}>
           <Vault size={16} /><div><strong>{item.locator}</strong><span>{formatTime(item.submittedAt)}</span></div><Badge value={item.status} /></Link></li>)}</ul>
       </section>
       {snapshot && <Coverage rows={snapshot.coverage ?? []} />}

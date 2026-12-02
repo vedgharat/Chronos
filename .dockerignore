@@ -1,0 +1,14 @@
+.git
+.agents
+.codex
+.aws
+.env
+.tools
+.cache
+.local
+bin
+web/node_modules
+web/dist
+web/playwright-report
+web/test-results
+*.pem
