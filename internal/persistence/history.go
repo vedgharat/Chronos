@@ -88,14 +88,15 @@ func (s *Store) Snapshot(ctx context.Context, ws string, sel domain.Selection, a
 }
 
 func (s *Store) RecorderEvidence(ctx context.Context, ws string, at time.Time, revision int64, scope domain.Scope) ([]domain.Record, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT body FROM evidence_records WHERE workspace=$1 AND kind='coverage'
-		AND observed_at<=$2 AND revision<=$3 AND ($4='' OR account=$4)
-		AND ($5='' OR region=$5) ORDER BY observed_at DESC,id DESC LIMIT 20001`, ws, at, revision, scope.Account, scope.Region)
+	rows, err := s.Pool.Query(ctx, eventSelect+`
+		WHERE r.workspace=$1 AND r.kind='coverage' AND r.revision<=$2 AND r.observed_at<=$3
+		AND ($4='' OR r.account=$4) AND ($5='' OR r.region=$5)
+		ORDER BY r.observed_at DESC,r.id DESC LIMIT 20001`, ws, revision, at, scope.Account, scope.Region)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	records, err := pgx.CollectRows(rows, pgx.RowTo[domain.Record])
+	records, err := pgx.CollectRows(rows, readRecord)
 	if len(records) > 20000 {
 		return nil, ErrLimit
 	}

@@ -119,18 +119,18 @@ LEFT JOIN evidence_conflicts c ON c.workspace=$1 AND
  (c.provider,c.source,c.account,c.region,c.source_id)=(i.provider,i.source,i.account,i.region,i.source_id)`
 
 const impactedResources = `WITH affected AS (
- SELECT resource_key FROM evidence_records WHERE workspace=$1 AND revision=$2 AND kind IN ('configuration','deletion')
+ SELECT resource_key FROM evidence_records WHERE workspace=$1 AND revision=$2 AND resource_key <> ''
  UNION
  SELECT r.resource_key FROM evidence_records r JOIN evidence_conflicts c
  ON c.workspace=r.workspace AND (c.provider,c.source,c.account,c.region,c.source_id) =
  (r.provider,r.source,r.account,r.region,r.source_id)
- WHERE c.workspace=$1 AND c.first_revision=$2 AND r.kind IN ('configuration','deletion')
+ WHERE c.workspace=$1 AND c.first_revision=$2 AND r.resource_key <> ''
 )
 SELECT r.body, c.first_revision IS NOT NULL
 FROM affected a JOIN evidence_records r ON r.workspace=$1 AND r.resource_key=a.resource_key
 LEFT JOIN evidence_conflicts c ON c.workspace=r.workspace AND
  (c.provider,c.source,c.account,c.region,c.source_id)=(r.provider,r.source,r.account,r.region,r.source_id)
-WHERE r.kind IN ('configuration','deletion')
+WHERE r.resource_key <> ''
 ORDER BY r.resource_key,r.observed_at,r.id
 LIMIT 200001`
 
@@ -234,7 +234,7 @@ func copyIntake(ctx context.Context, tx pgx.Tx, artifactID string, revision int6
 			keys = append(keys, resource.Key())
 		}
 		var key string
-		if (r.Kind == domain.Configuration || r.Kind == domain.Deletion) && len(r.Resources) == 1 {
+		if temporal.IdentifiesResource(r) {
 			key = r.Resources[0].Key()
 		}
 		var body json.RawMessage

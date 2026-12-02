@@ -208,3 +208,27 @@ export interface CaseExport {
   size?: number
   error?: string
 }
+export interface Correlation {
+  category: string
+  event: EvidenceRecord
+  resource: ResourceKey
+  evidence: Ref[]
+  reasons: { code: string; description: string }[]
+}
+export interface ChangedValue { present: boolean; value?: unknown }
+export interface ChangedField { path: string; before: ChangedValue; after: ChangedValue }
+export interface ResourceChange {
+  key: ResourceKey
+  resourceId: string
+  kind: string
+  basis: string
+  before?: ResourceState
+  after?: ResourceState
+  lifecycleChanged: boolean
+  evidenceQualityChanged: boolean
+  configuration?: ChangedField[]
+  supplementary?: ChangedField[]
+  relationships?: { kind: string; relationship: Relation }[]
+  findings?: { ruleId: string; version: number; kind: string; before?: string; after?: string; evidence?: Ref[] }[]
+  truncated?: boolean
+}
