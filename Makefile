@@ -3,7 +3,7 @@ NPM ?= npm
 GOFMT ?= $(if $(wildcard .tools/go/bin/gofmt),$(CURDIR)/.tools/go/bin/gofmt,gofmt)
 DOCKER ?= docker
 TOOLBIN ?= $(CURDIR)/.cache/binaries
-GO_VERSION := 1.27.4
+GO_PACKAGES := ./api ./benchmarks/... ./cmd/... ./db ./fixtures ./integration ./internal/...
 PG_IMAGE := postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
 
 export STATICCHECK_CACHE ?= $(CURDIR)/.cache/staticcheck
@@ -58,11 +58,11 @@ reset-demo:
 	./scripts/native.sh reset demo
 
 test:
-	$(GO) test ./...
+	$(GO) test $(GO_PACKAGES)
 	$(NPM) --prefix web test
 
 test-race:
-	$(GO) test -race ./...
+	$(GO) test -race $(GO_PACKAGES)
 
 test-integration:
 	@if test -n "$$CHRONOS_TEST_DATABASE_URL"; then $(GO) test -count=1 -v ./integration; 	else CHRONOS_TESTCONTAINERS=1 $(GO) test -count=1 -v ./integration; fi
@@ -72,13 +72,13 @@ test-e2e:
 
 lint:
 	@unformatted="$$(find cmd internal api db fixtures benchmarks integration -name '*.go' -print | xargs $(GOFMT) -l)"; 	test -z "$$unformatted" || { printf '%s\n' "$$unformatted"; exit 1; }
-	$(GO) vet ./...
-	$(TOOLBIN)/staticcheck ./...
+	$(GO) vet $(GO_PACKAGES)
+	$(TOOLBIN)/staticcheck $(GO_PACKAGES)
 	$(NPM) --prefix web run lint
 	$(NPM) --prefix web run typecheck
 
 security:
-	$(TOOLBIN)/govulncheck ./...
+	$(TOOLBIN)/govulncheck $(GO_PACKAGES)
 	$(TOOLBIN)/gitleaks dir --redact --max-target-megabytes 2 --no-banner --config .gitleaks.toml .
 	trivy fs --cache-dir .cache/trivy --skip-dirs .tools,.cache,.local,web/node_modules,bin --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --exit-code 1 .
 	$(NPM) --prefix web audit --audit-level=high

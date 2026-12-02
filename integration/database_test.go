@@ -414,7 +414,7 @@ func newSynthetic(count, resources int) []persistence.IntakeRow {
 		}
 		record := domain.Record{
 			Provider: "aws", Source: "aws-config", SourceID: sourceID, Account: key.Account, Region: key.Region,
-			Kind: kind, Operation: string(kind), ObservedAt: at(9, 0).Add(time.Duration(point) * time.Minute),
+			Kind: kind, Operation: string(kind), ObservedAt: at(9, 0).Add(time.Duration(point)*time.Minute + time.Duration(i/resources/53)*time.Millisecond),
 			Resources: []domain.ResourceKey{key}, Configuration: raw, Relationships: []domain.Relation{},
 			Fingerprint: fmt.Sprint(i), SchemaVersion: "1.3", AdapterVersion: "1",
 		}

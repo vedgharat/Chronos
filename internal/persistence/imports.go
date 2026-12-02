@@ -99,12 +99,16 @@ const insertRecords = `INSERT INTO evidence_records
 SELECT DISTINCT ON (id) $1,id,provider,source,source_id,account,region,kind,observed_at,$2,resource_key,resource_keys,fingerprint,$3,body
 FROM chronos_intake WHERE id <> '' ORDER BY id,seq ON CONFLICT DO NOTHING`
 
-const insertConflicts = `INSERT INTO evidence_conflicts
-(workspace,provider,source,account,region,source_id,first_revision)
-SELECT $1,provider,source,account,region,source_id,$2
-FROM (SELECT DISTINCT provider,source,account,region,source_id FROM chronos_intake WHERE id <> '' AND kind<>'unsupported') i
-WHERE (SELECT count(*) FROM evidence_records r WHERE r.workspace=$1 AND r.kind<>'unsupported' AND
- (r.provider,r.source,r.account,r.region,r.source_id)=(i.provider,i.source,i.account,i.region,i.source_id)) > 1
+// Only identities introduced in this revision can create new conflicts.
+const insertConflicts = `WITH incoming AS MATERIALIZED (
+ SELECT DISTINCT provider,source,account,region,source_id FROM evidence_records
+ WHERE workspace=$1 AND revision=$2 AND kind<>'unsupported'
+)
+INSERT INTO evidence_conflicts(workspace,provider,source,account,region,source_id,first_revision)
+SELECT $1,r.provider,r.source,r.account,r.region,r.source_id,$2
+FROM evidence_records r JOIN incoming i USING(provider,source,account,region,source_id)
+WHERE r.workspace=$1 AND r.kind<>'unsupported'
+GROUP BY r.provider,r.source,r.account,r.region,r.source_id HAVING count(*) > 1
 ON CONFLICT DO NOTHING`
 
 const insertOccurrences = `INSERT INTO record_occurrences(workspace,artifact_id,locator,record_id,disposition,reason)
@@ -165,6 +169,10 @@ func (s *Store) CommitImport(ctx context.Context, ws, id string, next func() (In
 			return err
 		}
 		if err := copyIntake(ctx, tx, id, revision, received, next); err != nil {
+			return err
+		}
+		// Temporary intake tables do not receive automatic planner statistics.
+		if _, err := tx.Exec(ctx, "ANALYZE chronos_intake"); err != nil {
 			return err
 		}
 		for _, statement := range []string{insertRecords, insertConflicts, insertOccurrences} {
