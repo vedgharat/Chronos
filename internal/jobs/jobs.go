@@ -80,7 +80,9 @@ func New(db *persistence.Store, vault, exports *storage.Vault, key ed25519.Priva
 
 func ID() string {
 	var b [16]byte
-	binary.BigEndian.PutUint64(b[:8], uint64(time.Now().UnixMilli()))
+	var timestamp [8]byte
+	binary.BigEndian.PutUint64(timestamp[:], uint64(time.Now().UnixMilli()))
+	copy(b[:6], timestamp[2:])
 	rand.Read(b[6:])
 	return hex.EncodeToString(b[:])
 }

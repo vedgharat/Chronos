@@ -18,6 +18,8 @@ flowchart LR
     E --> O["Offline Ed25519 verifier"]
 ```
 
+[Timeline workbench](docs/screenshots/timeline.png) · [Semantic comparison](docs/screenshots/comparison.png)
+
 A PostgreSQL transaction publishes evidence, conflicts and affected projections together. A reference replay algorithm and a separate materialized range lookup agree across randomized tests. Earlier revisions preserve what Chronos knew before late evidence arrived. AWS Config establishes captured configuration. CloudTrail supports audit activity and explained associations. Exact mutation times, source gaps and ambiguous captures remain visible.
 
 ## Run a five-minute offline demonstration
@@ -114,6 +116,8 @@ For native integration tests, set `CHRONOS_TEST_DATABASE_URL` to a disposable Po
 | Authentication, metrics and offline verification | Local process | $0 |
 
 Dependencies and images can be retrieved from public registries. No external account or card is needed for local operation. Optional AWS collection requires explicit CLI flags and preexisting permissions and may incur AWS account charges. [Optional AWS collection](docs/architecture/ingestion.md).
+
+The optional [local observability configuration](docs/architecture/observability.md) uses Prometheus and Grafana OSS.
 
 Chronos signatures authenticate the signed manifest against a trusted Chronos signing key. Independent evidence is required for AWS origin, real-world completeness, completeness of a recorder, and precise timing between captures. Historical network reachability and full IAM authorization are outside the supported model. Host and database administrators are trusted operators. See the [security model](docs/security/deployment.md) and [integrity wire format](docs/algorithms/integrity.md).
 
