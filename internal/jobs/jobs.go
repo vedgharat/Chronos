@@ -43,16 +43,18 @@ type verifyArgs struct{ Workspace, ID string }
 func (verifyArgs) Kind() string { return "chronos_verify" }
 
 type Queue struct {
-	DB      *persistence.Store
-	Vault   *storage.Vault
-	Exports *storage.Vault
-	Client  *river.Client[pgx.Tx]
-	key     ed25519.PrivateKey
-	dir     string
+	DB             *persistence.Store
+	Vault          *storage.Vault
+	Exports        *storage.Vault
+	Client         *river.Client[pgx.Tx]
+	key            ed25519.PrivateKey
+	dir            string
+	workspaceQuota int64
+	uploadSlots    chan struct{}
 }
 
 func New(db *persistence.Store, vault, exports *storage.Vault, key ed25519.PrivateKey, tempDir string, work bool) (*Queue, error) {
-	q := &Queue{DB: db, Vault: vault, Exports: exports, key: key, dir: tempDir}
+	q := &Queue{DB: db, Vault: vault, Exports: exports, key: key, dir: tempDir, workspaceQuota: DefaultWorkspaceQuota, uploadSlots: make(chan struct{}, 4)}
 	config := &river.Config{JobTimeout: 4 * time.Minute, RescueStuckJobsAfter: 5 * time.Minute}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &importWorker{q: q})
@@ -78,22 +80,41 @@ func ID() string {
 }
 
 func (q *Queue) Submit(ctx context.Context, ws, actor, locator string, src io.Reader) (persistence.Artifact, error) {
-	blob, err := q.Vault.Put(ctx, src, MaxUpload)
+	select {
+	case <-ctx.Done():
+		return persistence.Artifact{}, ctx.Err()
+	case q.uploadSlots <- struct{}{}:
+	default:
+		return persistence.Artifact{}, ErrCapacity
+	}
+	defer func() { <-q.uploadSlots }()
+	id := ID()
+	allowance, err := q.reserveUpload(ctx, ws, id)
 	if err != nil {
 		return persistence.Artifact{}, err
 	}
-	id := ID()
+	defer q.releaseUpload(ctx, ws, id)
+	blob, err := q.Vault.Put(ctx, src, allowance)
+	if allowance < MaxUpload && errors.Is(err, storage.ErrTooLarge) {
+		return persistence.Artifact{}, ErrCapacity
+	}
+	if err != nil {
+		return persistence.Artifact{}, err
+	}
 	err = pgx.BeginFunc(ctx, q.DB.Pool, func(tx pgx.Tx) error {
 		queriesTx := q.DB.Q.WithTx(tx)
 		if _, err := queriesTx.LockWorkspaceRevision(ctx, ws); err != nil {
 			return err
 		}
-		var pending int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM artifacts WHERE workspace=$1 AND status='queued'`, ws).Scan(&pending); err != nil {
+		tag, err := tx.Exec(ctx, `DELETE FROM upload_reservations WHERE workspace=$1 AND id=$2 AND expires_at>clock_timestamp()`, ws, id)
+		if err != nil {
 			return err
 		}
-		if pending >= 48 {
+		if tag.RowsAffected() != 1 {
 			return ErrCapacity
+		}
+		if _, err := tx.Exec(ctx, `UPDATE workspaces SET evidence_bytes=evidence_bytes+$2 WHERE id=$1`, ws, blob.Size); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO artifacts(workspace,id,locator,sha256,size_bytes,encoding,submitter)
 			VALUES($1,$2,$3,$4,$5,$6,$7)`, ws, id, locator, blob.Hash, blob.Size, blob.Encoding, actor); err != nil {

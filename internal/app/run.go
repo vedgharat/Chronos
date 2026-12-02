@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -116,6 +118,13 @@ func Run(workerOnly bool) error {
 	if err != nil {
 		return err
 	}
+	if setting := os.Getenv("CHRONOS_WORKSPACE_EVIDENCE_BYTES"); setting != "" {
+		n, err := strconv.ParseInt(setting, 10, 64)
+		if err != nil || n < jobs.MaxUpload {
+			return errors.New("workspace evidence quota must be an integer of at least 32 MiB")
+		}
+		queue.SetWorkspaceQuota(n)
+	}
 	if work {
 		if err := queue.Client.Start(ctx); err != nil {
 			return err
@@ -146,6 +155,10 @@ func Run(workerOnly bool) error {
 	cert, tlsKey := os.Getenv("CHRONOS_TLS_CERT"), os.Getenv("CHRONOS_TLS_KEY")
 	if (cert == "") != (tlsKey == "") {
 		return errors.New("provide both TLS certificate and key")
+	}
+	host, _, _ := net.SplitHostPort(address)
+	if strings.HasPrefix(origin, "https://") && !loopback(host) && cert == "" && os.Getenv("CHRONOS_TRUST_PRIVATE_PROXY") != "1" {
+		return errors.New("HTTPS origin with a non-loopback listener requires direct TLS or explicit private proxy mode")
 	}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
