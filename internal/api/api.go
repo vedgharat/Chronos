@@ -59,6 +59,7 @@ func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, htt
 	server.metrics.MustRegister(server.duration, prometheus.NewGoCollector())
 	router := chi.NewRouter()
 	router.Use(server.headers)
+	router.Use(server.checkHost(origin.Host))
 	router.Use(middleware.Recoverer)
 	router.Use(middleware.Compress(4, "text/html", "text/css", "application/javascript"))
 	router.Use(server.measure)
@@ -89,6 +90,7 @@ func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, htt
 			r.Group(func(r chi.Router) {
 				r.Use(server.workspace)
 				r.Get("/accounts", server.accounts)
+				r.Get("/overview", server.overview)
 				r.Get("/revisions", server.revisions)
 				r.Get("/state", server.state)
 				r.Get("/resources", server.state)
@@ -202,7 +204,7 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	target := strings.TrimPrefix(r.URL.Path, "/")
-	if target == "" || !strings.HasPrefix(target, "assets/") {
+	if target != "chronos.svg" && !strings.HasPrefix(target, "assets/") {
 		target = "index.html"
 	}
 	if s.options.WebDirectory == "" {
@@ -359,4 +361,16 @@ func requireAdmin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) checkHost(expected string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.EqualFold(r.Host, expected) {
+				problem(w, r, http.StatusBadRequest, "unexpected HTTP host")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

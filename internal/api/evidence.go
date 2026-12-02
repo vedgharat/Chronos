@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -174,6 +175,15 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, vault *storage
 	info, err := file.Stat()
 	if err != nil || info.Size() != size {
 		s.fail(w, r, jobs.ErrUnavailable)
+		return
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, io.LimitReader(file, size+1)); err != nil || hex.EncodeToString(h.Sum(nil)) != hash {
+		s.fail(w, r, jobs.ErrUnavailable)
+		return
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	// Fail closed when the authorization decision cannot be recorded.

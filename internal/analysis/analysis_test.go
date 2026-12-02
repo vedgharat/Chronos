@@ -40,6 +40,21 @@ func TestRuleEngineUsesRecordedFieldsAndUnknowns(t *testing.T) {
 	}
 }
 
+func TestSerializedSupplementaryMustBeUnambiguous(t *testing.T) {
+	for _, value := range []string{
+		`{"blockPublicAcls":true,"blockPublicAcls":false,"ignorePublicAcls":true,"blockPublicPolicy":true,"restrictPublicBuckets":true}`,
+		`{"blockPublicAcls":true,"ignorePublicAcls":true,"blockPublicPolicy":true,"restrictPublicBuckets":true} trailing`,
+	} {
+		raw, err := json.Marshal(map[string]string{"PublicAccessBlockConfiguration":value})
+		if err != nil { t.Fatal(err) }
+		state := domain.ResourceState{Key:bucketKey,Status:"present",Provenance:"observed",Supplementary:raw}
+		got := findingFor(runRules(state),"s3-public-access-block")
+		if got.Outcome != "unknown" {
+			t.Fatalf("invalid serialized supplementary JSON established a finding: %+v",got)
+		}
+	}
+}
+
 func findingFor(findings []Finding, rule string) Finding {
 	for _, f := range findings {
 		if f.RuleID == rule {

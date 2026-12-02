@@ -273,16 +273,26 @@ func rebuild(ctx context.Context, tx pgx.Tx, ws string, revision int64) (int, er
 		return 0, err
 	}
 	history := make(map[domain.ResourceKey][]domain.Record)
-	index := 0
+	index, bytes := 0, 0
 	for rows.Next() {
 		index++
 		if index > 200000 {
 			rows.Close()
 			return 0, ErrLimit
 		}
-		var r domain.Record
+		var raw []byte
 		var conflict bool
-		if err := rows.Scan(&r, &conflict); err != nil {
+		if err := rows.Scan(&raw, &conflict); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		bytes += len(raw)
+		if bytes > 96<<20 {
+			rows.Close()
+			return 0, ErrLimit
+		}
+		var r domain.Record
+		if err := json.Unmarshal(raw, &r); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -296,7 +306,18 @@ func rebuild(ctx context.Context, tx pgx.Tx, ws string, revision int64) (int, er
 		return 0, err
 	}
 	batch := &pgx.Batch{}
+	flush := func() error {
+		if batch.Len() == 0 {
+			return nil
+		}
+		err := tx.SendBatch(ctx, batch).Close()
+		batch = &pgx.Batch{}
+		return err
+	}
 	for key, records := range history {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		resourceKey := key.Key()
 		for _, table := range []string{"resource_versions", "relationship_versions"} {
 			batch.Queue(`UPDATE `+table+` SET known_during=int8range(lower(known_during),$3,'[)')
@@ -309,20 +330,14 @@ func rebuild(ctx context.Context, tx pgx.Tx, ws string, revision int64) (int, er
 				batch.Queue(`INSERT INTO relationship_versions VALUES($1,$2,$3,$4,tstzrange($5,$6,'[)'),int8range($7,NULL,'[)'),$8)`,
 					ws, resourceKey, relation.Target.Key(), relation.Type, version.From, version.Until, revision, relation)
 			}
-		}
-		if batch.Len() >= 256 {
-			if err := tx.SendBatch(ctx, batch).Close(); err != nil {
-				return 0, err
+			if batch.Len() >= 256 {
+				if err := flush(); err != nil {
+					return 0, err
+				}
 			}
-			batch = &pgx.Batch{}
 		}
 	}
-	if batch.Len() > 0 {
-		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
-			return 0, err
-		}
-	}
-	return len(history), nil
+	return len(history), flush()
 }
 
 type Occurrence struct {

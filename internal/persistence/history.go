@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"chronos/internal/domain"
@@ -75,9 +76,18 @@ func (s *Store) Snapshot(ctx context.Context, ws string, sel domain.Selection, a
 		return domain.Snapshot{}, err
 	}
 	defer rows.Close()
+	var bytes int
 	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return domain.Snapshot{}, err
+		}
+		bytes += len(raw)
+		if bytes > 32<<20 {
+			return domain.Snapshot{}, ErrLimit
+		}
 		var state domain.ResourceState
-		if err := rows.Scan(&state); err != nil {
+		if err := json.Unmarshal(raw, &state); err != nil {
 			return domain.Snapshot{}, err
 		}
 		state.ID = state.Key.Key()
@@ -133,13 +143,33 @@ func (s *Store) Events(ctx context.Context, ws string, rev int64, f EventFilter,
  AND ($9='' OR strpos(lower(concat_ws(' ',r.source_id,r.body->>'operation',r.body->>'actor',r.body->>'name',r.body->>'resources')),lower($9))>0)
  AND ($10='' OR r.resource_key=$10 OR r.resource_keys @> ARRAY[$10]::text[])
  AND ($11::timestamptz IS NULL OR (r.observed_at,r.id)<($11,$12))
+ AND ($14='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(r.body->'resources','[]')) AS resource WHERE resource->>'type'=$14))
  ORDER BY r.observed_at DESC,r.id DESC LIMIT $13`,
-		ws, rev, f.From, f.To, f.Scope.Account, f.Scope.Region, f.Kind, f.Actor, f.Search, f.Resource, f.BeforeTime, f.BeforeID, limit)
+		ws, rev, f.From, f.To, f.Scope.Account, f.Scope.Region, f.Kind, f.Actor, f.Search, f.Resource, f.BeforeTime, f.BeforeID, limit, f.Scope.Type)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	return pgx.CollectRows(rows, readRecord)
+	records := make([]domain.Record, 0, limit)
+	total := 0
+	for rows.Next() {
+		var raw []byte
+		var conflict bool
+		if err := rows.Scan(&raw, &conflict); err != nil {
+			return nil, err
+		}
+		total += len(raw)
+		if total > 32<<20 {
+			return nil, ErrLimit
+		}
+		var record domain.Record
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return nil, err
+		}
+		record.IdentityConflict = conflict
+		records = append(records, record)
+	}
+	return records, rows.Err()
 }
 
 func (s *Store) Record(ctx context.Context, ws, id string, revision int64) (domain.Record, error) {
