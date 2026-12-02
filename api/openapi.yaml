@@ -1,5 +1,3566 @@
+---
 openapi: 3.1.0
 info:
-  title: Chronos API
+  title: Chronos Cloud Forensics API
   version: 0.1.0
-paths: {}
+  description: >-
+    Local workspace API for evidence intake, historical reconstruction, and investigation exports. Observation time
+    and knowledge revision are independent. Every authorized read resolves a workspace before accessing evidence.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+servers:
+- url: "/"
+  description: Current Chronos deployment.
+security:
+- bearerSession: []
+- cookieSession: []
+tags:
+- name: Operations
+  description: Service health, metrics and workspace audit.
+- name: Sessions
+  description: Local authentication and workspace membership.
+- name: History
+  description: Bitemporal infrastructure state and recorded activity.
+- name: Analysis
+  description: Topology, comparison, coverage and explainable rules.
+- name: Evidence
+  description: Durable imports, provenance, and original evidence access.
+- name: Cases
+  description: Versioned investigations and portable export bundles.
+paths:
+  "/healthz":
+    get:
+      operationId: getHealth
+      summary: Check server liveness
+      tags:
+      - Operations
+      security: []
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Health"
+  "/readyz":
+    get:
+      operationId: getReadiness
+      summary: Check PostgreSQL readiness
+      tags:
+      - Operations
+      security: []
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Readiness"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/metrics":
+    get:
+      operationId: getMetrics
+      summary: Read Prometheus exposition
+      tags:
+      - Operations
+      description: >-
+        Exposes process and HTTP route metrics. Restrict access at the network boundary when deploying beyond loopback.
+      security: []
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            text/plain:
+              schema:
+                type: string
+  "/openapi.yaml":
+    get:
+      operationId: getContract
+      summary: Read the OpenAPI contract
+      tags:
+      - Operations
+      security: []
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/yaml:
+              schema:
+                type: string
+  "/api/v1/bootstrap":
+    get:
+      operationId: getBootstrap
+      summary: Discover local sign-in mode
+      tags:
+      - Sessions
+      security: []
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Bootstrap"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/session":
+    post:
+      operationId: login
+      summary: Create a local session
+      tags:
+      - Sessions
+      security: []
+      parameters:
+      - "$ref": "#/components/parameters/CLI"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Login"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Set-Cookie:
+              "$ref": "#/components/headers/SessionCookie"
+            X-Chronos-Session:
+              "$ref": "#/components/headers/SessionToken"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '429':
+          "$ref": "#/components/responses/Capacity"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+    get:
+      operationId: getSession
+      summary: Read the current local session
+      tags:
+      - Sessions
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+    delete:
+      operationId: logout
+      summary: Revoke the current local session
+      tags:
+      - Sessions
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      responses:
+        '204':
+          description: Request completed with no response body.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Set-Cookie:
+              "$ref": "#/components/headers/SessionCookie"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/session/enroll":
+    post:
+      operationId: enroll
+      summary: Enroll the first workspace administrator
+      tags:
+      - Sessions
+      description: Uses a locally generated enrollment token and succeeds only before the default workspace has
+        a member.
+      security: []
+      parameters:
+      - "$ref": "#/components/parameters/CLI"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Enrollment"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Set-Cookie:
+              "$ref": "#/components/headers/SessionCookie"
+            X-Chronos-Session:
+              "$ref": "#/components/headers/SessionToken"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '429':
+          "$ref": "#/components/responses/Capacity"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/session/demo":
+    post:
+      operationId: loginDemo
+      summary: Create a synthetic workspace session
+      tags:
+      - Sessions
+      description: Available when the server runs in explicit loopback demonstration mode.
+      security: []
+      parameters:
+      - "$ref": "#/components/parameters/CLI"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Set-Cookie:
+              "$ref": "#/components/headers/SessionCookie"
+            X-Chronos-Session:
+              "$ref": "#/components/headers/SessionToken"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '429':
+          "$ref": "#/components/responses/Capacity"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/workspaces":
+    get:
+      operationId: listWorkspaces
+      summary: List accessible workspaces
+      tags:
+      - Sessions
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WorkspacePage"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/members":
+    post:
+      operationId: createMember
+      summary: Create a workspace member
+      tags:
+      - Sessions
+      x-chronos-roles:
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/NewMember"
+      responses:
+        '201':
+          description: Created.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '429':
+          "$ref": "#/components/responses/Capacity"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/accounts":
+    get:
+      operationId: listAccounts
+      summary: List recorded account and region pairs
+      tags:
+      - History
+      description: Returns up to 500 pairs in account and region order.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AccountPage"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/revisions":
+    get:
+      operationId: listRevisions
+      summary: List committed knowledge revisions
+      tags:
+      - History
+      description: Newest revision first. Use an exact revision to repeat a query across imports.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit200"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RevisionPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/state":
+    get:
+      operationId: getState
+      summary: Reconstruct historical infrastructure
+      tags:
+      - History
+      description: Resources are ordered by opaque ID. Reuse the returned observation timestamp and revision on
+        subsequent pages.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit500"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Snapshot"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/resources":
+    get:
+      operationId: listResources
+      summary: Browse historical resource inventory
+      tags:
+      - History
+      description: >-
+        Shares the historical state representation. Reuse the returned observation timestamp and revision on subsequent
+        pages.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit500"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Snapshot"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/resources/{id}":
+    get:
+      operationId: getResource
+      summary: Read one resource at a historical selection
+      tags:
+      - History
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ResourceState"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/resources/{id}/history":
+    get:
+      operationId: getResourceHistory
+      summary: List source records for one resource
+      tags:
+      - History
+      description: Newest source observation first. Pass the returned revision and an unchanged observation time
+        on later pages.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      - "$ref": "#/components/parameters/HistoryFrom"
+      - "$ref": "#/components/parameters/EventKind"
+      - "$ref": "#/components/parameters/EventTo"
+      - "$ref": "#/components/parameters/Actor"
+      - "$ref": "#/components/parameters/Search"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit300"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/resources/{id}/correlations":
+    get:
+      operationId: getResourceCorrelations
+      summary: Read explained audit associations
+      tags:
+      - Analysis
+      description: >-
+        Each candidate includes evidence and reasoning. Source references and operation alignment indicate association.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AssociationPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/topology":
+    get:
+      operationId: getTopology
+      summary: Read historical infrastructure topology
+      tags:
+      - Analysis
+      description: Returns at most 400 nodes. Narrow the account, region or resource type when truncated.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Topology"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/timeline":
+    get:
+      operationId: listTimeline
+      summary: List normalized source observations
+      tags:
+      - History
+      description: >-
+        Source time descending, then record ID descending. Select a range of at most 366 days and pin the returned
+        revision across pages.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      - "$ref": "#/components/parameters/EventFrom"
+      - "$ref": "#/components/parameters/EventKind"
+      - "$ref": "#/components/parameters/Resource"
+      - "$ref": "#/components/parameters/EventTo"
+      - "$ref": "#/components/parameters/Actor"
+      - "$ref": "#/components/parameters/Search"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit300"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/events":
+    get:
+      operationId: listAuditEvents
+      summary: List CloudTrail audit activity
+      tags:
+      - History
+      description: >-
+        Source time descending, then record ID descending. Select a range of at most 366 days and pin the returned
+        revision across pages.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      - "$ref": "#/components/parameters/EventFrom"
+      - "$ref": "#/components/parameters/Resource"
+      - "$ref": "#/components/parameters/EventTo"
+      - "$ref": "#/components/parameters/Actor"
+      - "$ref": "#/components/parameters/Search"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit300"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/events/{id}":
+    get:
+      operationId: getEvent
+      summary: Read one normalized evidence record
+      tags:
+      - History
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Record"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/comparisons":
+    post:
+      operationId: compareStates
+      summary: Compare two historical selections
+      tags:
+      - Analysis
+      description: >-
+        Each selection accepts its own knowledge cutoff and scope. This read-only operation handles at most 1,200
+        resources per selection.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ComparisonRequest"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Comparison"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/findings":
+    get:
+      operationId: listFindings
+      summary: Evaluate versioned historical configuration rules
+      tags:
+      - Analysis
+      description: >-
+        Evaluates applicable rules for at most 1,200 resources. An unknown outcome expresses a limit in the supplied
+        evidence.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FindingPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/findings/{id}":
+    get:
+      operationId: getFinding
+      summary: Read one finding for a historical selection
+      tags:
+      - Analysis
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/FindingID"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      - "$ref": "#/components/parameters/Type"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Finding"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/coverage":
+    get:
+      operationId: getCoverage
+      summary: Read recorded source coverage
+      tags:
+      - Analysis
+      description: Returns coverage observations and recorded gaps. An empty result represents unknown coverage.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/At"
+      - "$ref": "#/components/parameters/Revision"
+      - "$ref": "#/components/parameters/KnownAt"
+      - "$ref": "#/components/parameters/Account"
+      - "$ref": "#/components/parameters/Region"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CoveragePage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/imports":
+    get:
+      operationId: listImports
+      summary: List evidence import metadata
+      tags:
+      - Evidence
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit200"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ArtifactPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+    post:
+      operationId: submitImport
+      summary: Upload one original evidence file
+      tags:
+      - Evidence
+      description: >-
+        Send raw JSON or gzip bytes up to 32 MiB. The demonstration workspace only accepts the bundled synthetic
+        evidence.
+      x-chronos-roles:
+      - investigator
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Filename"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '202':
+          description: Queued for durable processing.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Location:
+              "$ref": "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Artifact"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '413':
+          "$ref": "#/components/responses/PayloadTooLarge"
+        '429':
+          "$ref": "#/components/responses/Capacity"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/imports/{id}":
+    get:
+      operationId: getImport
+      summary: Read evidence import status
+      tags:
+      - Evidence
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Artifact"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+    delete:
+      operationId: cancelImport
+      summary: Cancel a queued evidence import
+      tags:
+      - Evidence
+      description: Retains the uploaded bytes and import record for audit.
+      x-chronos-roles:
+      - investigator
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/Origin"
+      responses:
+        '204':
+          description: Request completed with no response body.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/evidence":
+    get:
+      operationId: listArtifacts
+      summary: List evidence vault metadata
+      tags:
+      - Evidence
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit200"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ArtifactPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/evidence/{id}":
+    get:
+      operationId: getArtifact
+      summary: Read one evidence artifact
+      tags:
+      - Evidence
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Artifact"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/evidence/{id}/records":
+    get:
+      operationId: listArtifactRecords
+      summary: List a file’s record occurrences
+      tags:
+      - Evidence
+      description: Includes duplicate, conflicting, unsupported and rejected rows with their JSON Pointer locators.
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit200"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OccurrencePage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/evidence/{id}/verify":
+    post:
+      operationId: verifyArtifact
+      summary: Queue a stored artifact integrity check
+      tags:
+      - Evidence
+      description: Read the latest artifact integrity status with GET /api/v1/evidence/{id} after processing.
+      x-chronos-roles:
+      - investigator
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/Origin"
+      responses:
+        '202':
+          description: Queued for durable processing.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/VerificationJob"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '429':
+          "$ref": "#/components/responses/Capacity"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/evidence/{id}/original":
+    get:
+      operationId: downloadOriginal
+      summary: Download authorized original evidence
+      tags:
+      - Evidence
+      x-chronos-roles:
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Content-Disposition:
+              "$ref": "#/components/headers/Disposition"
+            X-Content-SHA256:
+              "$ref": "#/components/headers/Digest"
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial attachment bytes.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Content-Disposition:
+              "$ref": "#/components/headers/Disposition"
+            X-Content-SHA256:
+              "$ref": "#/components/headers/Digest"
+            Content-Range:
+              "$ref": "#/components/headers/ContentRange"
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: The requested object is unchanged.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '416':
+          description: Requested range cannot be satisfied.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/investigations":
+    get:
+      operationId: listInvestigations
+      summary: List investigations
+      tags:
+      - Cases
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit200"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InvestigationPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+    post:
+      operationId: createInvestigation
+      summary: Create an investigation
+      tags:
+      - Cases
+      description: >-
+        Pins the main investigation selection to a durable revision. The optional source time range spans at most
+        366 days.
+      x-chronos-roles:
+      - investigator
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/InvestigationDraft"
+      responses:
+        '201':
+          description: Created.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Investigation"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/investigations/{id}":
+    get:
+      operationId: getInvestigation
+      summary: Read an investigation
+      tags:
+      - Cases
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Investigation"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+    patch:
+      operationId: updateInvestigation
+      summary: Update an investigation using its current version
+      tags:
+      - Cases
+      description: Submit the updated draft and current case version. A stale version returns a conflict.
+      x-chronos-roles:
+      - investigator
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/InvestigationUpdate"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Investigation"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/investigations/{id}/exports":
+    get:
+      operationId: listExports
+      summary: List exports for an investigation
+      tags:
+      - Cases
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit200"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ExportPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+    post:
+      operationId: submitExport
+      summary: Queue a signed investigation bundle
+      tags:
+      - Cases
+      description: >-
+        Captures the report for the current case version. The export requires 1–100 evidence artifacts. A case export
+        includes up to 200 timeline records when a source range is selected.
+      x-chronos-roles:
+      - investigator
+      - administrator
+      security:
+      - bearerSession: []
+      - cookieSession: []
+        csrfToken: []
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '202':
+          description: Queued for durable processing.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Location:
+              "$ref": "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Export"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '429':
+          "$ref": "#/components/responses/Capacity"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/exports/{id}":
+    get:
+      operationId: getExport
+      summary: Read a bundle export status
+      tags:
+      - Cases
+      x-chronos-roles:
+      - analyst
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Export"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/exports/{id}/bundle":
+    get:
+      operationId: downloadBundle
+      summary: Download an exported signed bundle
+      tags:
+      - Cases
+      x-chronos-roles:
+      - investigator
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/ID"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Content-Disposition:
+              "$ref": "#/components/headers/Disposition"
+            X-Content-SHA256:
+              "$ref": "#/components/headers/Digest"
+          content:
+            application/x-tar:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial attachment bytes.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+            Content-Disposition:
+              "$ref": "#/components/headers/Disposition"
+            X-Content-SHA256:
+              "$ref": "#/components/headers/Digest"
+            Content-Range:
+              "$ref": "#/components/headers/ContentRange"
+          content:
+            application/x-tar:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: The requested object is unchanged.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '416':
+          description: Requested range cannot be satisfied.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+  "/api/v1/audit":
+    get:
+      operationId: listAudit
+      summary: Read workspace audit entries
+      tags:
+      - Operations
+      x-chronos-roles:
+      - administrator
+      parameters:
+      - "$ref": "#/components/parameters/Workspace"
+      - "$ref": "#/components/parameters/Cursor"
+      - "$ref": "#/components/parameters/Limit200"
+      responses:
+        '200':
+          description: Request completed.
+          headers:
+            X-Request-ID:
+              "$ref": "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AuditPage"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+        '503':
+          "$ref": "#/components/responses/Unavailable"
+components:
+  securitySchemes:
+    bearerSession:
+      type: http
+      scheme: bearer
+      bearerFormat: Chronos opaque local session
+      description: CLI session token from the X-Chronos-Session response header.
+    cookieSession:
+      type: apiKey
+      in: cookie
+      name: chronos_session
+      description: HttpOnly, SameSite=Strict cookie for the browser workbench.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-Chronos-CSRF
+      description: Cookie-authenticated mutations require the session CSRF token and matching Origin.
+  parameters:
+    Workspace:
+      name: X-Chronos-Workspace
+      in: header
+      required: false
+      description: Workspace ID. May be omitted for a session with exactly one eligible membership.
+      schema:
+        type: string
+    CLI:
+      name: X-Chronos-CLI
+      in: header
+      required: false
+      description: Request an opaque X-Chronos-Session response token instead of a cookie. Use from a nonbrowser
+        client.
+      schema:
+        const: '1'
+    Origin:
+      name: Origin
+      in: header
+      required: false
+      description: Browser mutations require the configured Chronos origin. Browsers set this header.
+      schema:
+        type: string
+        format: uri
+    ID:
+      name: id
+      in: path
+      required: true
+      description: Opaque record identifier.
+      schema:
+        "$ref": "#/components/schemas/ID"
+    FindingID:
+      name: id
+      in: path
+      required: true
+      description: Finding identifier from the same historical selection.
+      schema:
+        type: string
+        maxLength: 160
+    At:
+      name: at
+      in: query
+      required: false
+      description: Observation timestamp. Defaults to the current time.
+      schema:
+        "$ref": "#/components/schemas/Timestamp"
+    Revision:
+      name: revision
+      in: query
+      required: false
+      description: Pin a committed knowledge revision. Supply revision or knownAt to specify a cutoff.
+      schema:
+        "$ref": "#/components/schemas/RevisionNumber"
+    KnownAt:
+      name: knownAt
+      in: query
+      required: false
+      description: Use the last revision with a conservative post-commit visibility bound at or before this wall-clock
+        time.
+      schema:
+        "$ref": "#/components/schemas/Timestamp"
+    Account:
+      name: account
+      in: query
+      required: false
+      description: Filter by the recorded AWS account.
+      schema:
+        "$ref": "#/components/schemas/AWSAccount"
+    Region:
+      name: region
+      in: query
+      required: false
+      description: Filter by the recorded region or global scope.
+      schema:
+        "$ref": "#/components/schemas/AWSRegion"
+    Type:
+      name: type
+      in: query
+      required: false
+      description: Filter by resource type.
+      schema:
+        "$ref": "#/components/schemas/ResourceType"
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Continuation received as nextCursor.
+      schema:
+        "$ref": "#/components/schemas/Cursor"
+    EventFrom:
+      name: from
+      in: query
+      required: false
+      description: Inclusive lower source-time bound. For a workspace timeline the default is 24 hours before at.
+      schema:
+        "$ref": "#/components/schemas/Timestamp"
+    HistoryFrom:
+      name: from
+      in: query
+      required: false
+      description: Inclusive lower source-time bound. Defaults to the start of 1970 UTC.
+      schema:
+        "$ref": "#/components/schemas/Timestamp"
+    EventTo:
+      name: to
+      in: query
+      required: false
+      description: Inclusive upper source-time bound. Defaults to at.
+      schema:
+        "$ref": "#/components/schemas/Timestamp"
+    EventKind:
+      name: kind
+      in: query
+      required: false
+      description: Normalized evidence category.
+      schema:
+        "$ref": "#/components/schemas/EventCategory"
+    Actor:
+      name: actor
+      in: query
+      required: false
+      description: Case-insensitive substring of the recorded actor.
+      schema:
+        type: string
+        maxLength: 128
+    Search:
+      name: search
+      in: query
+      required: false
+      description: Case-insensitive search of source ID, operation, actor, name and resource references.
+      schema:
+        type: string
+        maxLength: 128
+    Resource:
+      name: resource
+      in: query
+      required: false
+      description: Include records referencing this Chronos resource identifier.
+      schema:
+        "$ref": "#/components/schemas/ID"
+    Filename:
+      name: X-Chronos-Locator
+      in: header
+      required: false
+      description: Original plain filename. Path components and control characters are rejected.
+      schema:
+        type: string
+        maxLength: 160
+        default: upload.json
+    Limit200:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 100
+    Limit300:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 300
+        default: 100
+    Limit500:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 100
+  headers:
+    RequestID:
+      description: Request identifier for diagnostics.
+      schema:
+        "$ref": "#/components/schemas/ID"
+    Location:
+      description: Status URL for the newly queued job.
+      schema:
+        type: string
+        format: uri-reference
+    SessionToken:
+      description: Opaque CLI session token when requested by a nonbrowser client.
+      schema:
+        "$ref": "#/components/schemas/SHA256"
+    SessionCookie:
+      description: HttpOnly, SameSite=Strict session cookie. HTTPS deployments also set Secure.
+      schema:
+        type: string
+    Disposition:
+      description: Attachment filename.
+      schema:
+        type: string
+    Digest:
+      description: SHA-256 digest of the complete original object.
+      schema:
+        "$ref": "#/components/schemas/SHA256"
+    ContentRange:
+      description: Byte range of a partial response.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Invalid input, revision, query range or operation bound.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    Unauthorized:
+      description: A valid local session is required.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    Forbidden:
+      description: The request origin, CSRF token, source artifact or workspace role is insufficient.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    NotFound:
+      description: The resource or workspace is unavailable to the session.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    Conflict:
+      description: The record state or optimistic version conflicts with the request.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    PayloadTooLarge:
+      description: The evidence byte limit was exceeded.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    UnsupportedMediaType:
+      description: The endpoint requires application/json.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    Capacity:
+      description: The authentication service or workspace job queue is busy.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    InternalError:
+      description: Local request processing failed.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+    Unavailable:
+      description: A dependency, verified file or bounded request is unavailable.
+      headers:
+        X-Request-ID:
+          "$ref": "#/components/headers/RequestID"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
+  schemas:
+    ID:
+      type: string
+      pattern: "^[a-f0-9]{32,64}$"
+      description: Opaque Chronos object identifier.
+    SHA256:
+      type: string
+      pattern: "^[a-f0-9]{64}$"
+      description: Lowercase hexadecimal SHA-256 digest.
+    Timestamp:
+      type: string
+      format: date-time
+      examples:
+      - '2026-01-15T11:00:00Z'
+    RevisionNumber:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Workspace-local durable logical revision. Revision zero denotes the empty knowledge view.
+    Cursor:
+      type: string
+      maxLength: 160
+      description: Opaque continuation string. Reuse the same query filters with the cursor.
+    AWSAccount:
+      type: string
+      pattern: "^[0-9]{12}$"
+      examples:
+      - '111122223333'
+    AWSRegion:
+      type: string
+      pattern: "^[a-z0-9-]{1,32}$"
+      examples:
+      - us-east-1
+      - global
+    ResourceType:
+      type: string
+      pattern: "^[A-Za-z0-9:._-]{1,100}$"
+      examples:
+      - AWS::S3::Bucket
+    Role:
+      type: string
+      enum:
+      - administrator
+      - investigator
+      - analyst
+    EventCategory:
+      type: string
+      enum:
+      - audit
+      - configuration
+      - deletion
+      - coverage
+      - unsupported
+    ResourceStatus:
+      type: string
+      enum:
+      - present
+      - deleted
+      - unknown
+    Provenance:
+      type: string
+      enum:
+      - observed
+      - derived
+      - last_known
+      - conflicting
+      - unknown
+    Outcome:
+      type: string
+      enum:
+      - pass
+      - fail
+      - unknown
+      - not_applicable
+    Workspace:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        role:
+          "$ref": "#/components/schemas/Role"
+        demo:
+          type: boolean
+      required:
+      - id
+      - name
+      - role
+      - demo
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        csrf:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+        workspaces:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Workspace"
+      required:
+      - id
+      - name
+      - csrf
+      - workspaces
+    Bootstrap:
+      type: object
+      properties:
+        demo:
+          type: boolean
+        enrollment:
+          type: boolean
+      required:
+      - demo
+      - enrollment
+    Health:
+      type: object
+      properties:
+        status:
+          const: ok
+      required:
+      - status
+    Readiness:
+      type: object
+      properties:
+        status:
+          const: ready
+      required:
+      - status
+    Login:
+      type: object
+      properties:
+        name:
+          type: string
+          pattern: "^[a-z][a-z0-9._-]{2,47}$"
+        password:
+          type: string
+          format: password
+          maxLength: 128
+      required:
+      - name
+      - password
+      additionalProperties: false
+    Enrollment:
+      type: object
+      properties:
+        name:
+          type: string
+          pattern: "^[a-z][a-z0-9._-]{2,47}$"
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 128
+        token:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+      required:
+      - name
+      - password
+      - token
+      additionalProperties: false
+    NewMember:
+      type: object
+      properties:
+        name:
+          type: string
+          pattern: "^[a-z][a-z0-9._-]{2,47}$"
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 128
+        role:
+          "$ref": "#/components/schemas/Role"
+      required:
+      - name
+      - password
+      - role
+      additionalProperties: false
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          examples:
+          - about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          format: int64
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        requestId:
+          "$ref": "#/components/schemas/ID"
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - requestId
+    Scope:
+      type: object
+      properties:
+        account:
+          "$ref": "#/components/schemas/AWSAccount"
+        region:
+          "$ref": "#/components/schemas/AWSRegion"
+        type:
+          "$ref": "#/components/schemas/ResourceType"
+      additionalProperties: false
+    Selection:
+      type: object
+      required:
+      - at
+      description: >-
+        Observation timestamps use RFC 3339 between 1970 and 9999. Omit both knowledge selectors to use the latest
+        committed revision.
+      properties:
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        knownAt:
+          "$ref": "#/components/schemas/Timestamp"
+        scope:
+          "$ref": "#/components/schemas/Scope"
+      not:
+        required:
+        - revision
+        - knownAt
+      additionalProperties: false
+    KnowledgeRevision:
+      type: object
+      properties:
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        ingestedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        knownBy:
+          "$ref": "#/components/schemas/Timestamp"
+          description: Conservative post-commit wall-clock visibility bound.
+      required:
+      - revision
+      - ingestedAt
+    AccountRegion:
+      type: object
+      properties:
+        account:
+          "$ref": "#/components/schemas/AWSAccount"
+        region:
+          type: string
+      required:
+      - account
+      - region
+    ResourceKey:
+      type: object
+      properties:
+        provider:
+          type: string
+          examples:
+          - aws
+        account:
+          "$ref": "#/components/schemas/AWSAccount"
+        region:
+          type: string
+          examples:
+          - global
+          - us-east-1
+        type:
+          type: string
+        id:
+          type: string
+      required:
+      - provider
+      - account
+      - region
+      - type
+      - id
+    EvidenceReference:
+      type: object
+      properties:
+        artifactId:
+          "$ref": "#/components/schemas/ID"
+        locator:
+          type: string
+          description: JSON Pointer into the source artifact. An empty value identifies the root object.
+      required:
+      - artifactId
+      - locator
+    Relationship:
+      type: object
+      properties:
+        target:
+          "$ref": "#/components/schemas/ResourceKey"
+        type:
+          type: string
+      required:
+      - target
+      - type
+    ResourceState:
+      type: object
+      properties:
+        id:
+          "$ref": "#/components/schemas/SHA256"
+        key:
+          "$ref": "#/components/schemas/ResourceKey"
+        name:
+          type: string
+        lifecycle:
+          type: string
+        status:
+          "$ref": "#/components/schemas/ResourceStatus"
+        provenance:
+          "$ref": "#/components/schemas/Provenance"
+        observedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        previousAt:
+          "$ref": "#/components/schemas/Timestamp"
+        until:
+          "$ref": "#/components/schemas/Timestamp"
+          description: Exclusive end of the observation interval when known.
+        configuration:
+          type:
+          - object
+          - 'null'
+          description: Provider-shaped configuration. A missing property and a JSON null have distinct meanings.
+        supplementary:
+          type:
+          - object
+          - 'null'
+        relatedEvents:
+          type: array
+          items:
+            type: string
+        relationships:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/Relationship"
+          - type: 'null'
+          description: Null indicates unknown relationships and an empty array indicates a recorded empty relationship
+            set.
+        evidence:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EvidenceReference"
+        conflicts:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
+        frequency:
+          type: string
+          enum:
+          - DAILY
+          - CONTINUOUS
+      required:
+      - key
+      - status
+      - provenance
+      - relationships
+      - evidence
+    CoverageState:
+      type: object
+      properties:
+        account:
+          "$ref": "#/components/schemas/AWSAccount"
+        region:
+          type: string
+        resource:
+          "$ref": "#/components/schemas/ResourceKey"
+        status:
+          type: string
+          enum:
+          - recording
+          - stopped
+          - failure
+          - resource_not_recorded
+          - conflicting
+        observedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        evidence:
+          "$ref": "#/components/schemas/EvidenceReference"
+        frequency:
+          type: string
+          enum:
+          - DAILY
+          - CONTINUOUS
+        gapAt:
+          "$ref": "#/components/schemas/Timestamp"
+        gapEvidence:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EvidenceReference"
+        gapUntil:
+          "$ref": "#/components/schemas/Timestamp"
+      required:
+      - account
+      - region
+      - status
+      - observedAt
+      - evidence
+    Snapshot:
+      type: object
+      properties:
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        resources:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ResourceState"
+        coverage:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CoverageState"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - at
+      - revision
+      - resources
+      - coverage
+    Record:
+      type: object
+      properties:
+        id:
+          "$ref": "#/components/schemas/SHA256"
+        provider:
+          type: string
+        source:
+          type: string
+        sourceId:
+          type: string
+        account:
+          type: string
+        region:
+          type: string
+        kind:
+          "$ref": "#/components/schemas/EventCategory"
+        operation:
+          type: string
+        observedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        ingestedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        outcome:
+          type: string
+          enum:
+          - ''
+          - succeeded
+          - failed
+          - unknown
+        actor:
+          type: string
+        requestId:
+          type: string
+        sharedEventId:
+          type: string
+        resources:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ResourceKey"
+        configuration:
+          type:
+          - object
+          - 'null'
+        relationships:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/Relationship"
+          - type: 'null'
+        attributes:
+          type: object
+        frequency:
+          type: string
+          enum:
+          - DAILY
+          - CONTINUOUS
+        status:
+          type: string
+        name:
+          type: string
+        evidence:
+          "$ref": "#/components/schemas/EvidenceReference"
+        schemaVersion:
+          type: string
+        adapterVersion:
+          type: string
+        fingerprint:
+          "$ref": "#/components/schemas/SHA256"
+        identityConflict:
+          type: boolean
+      required:
+      - id
+      - provider
+      - source
+      - sourceId
+      - account
+      - region
+      - kind
+      - operation
+      - observedAt
+      - ingestedAt
+      - revision
+      - outcome
+      - relationships
+      - evidence
+      - schemaVersion
+      - adapterVersion
+    GraphNode:
+      type: object
+      properties:
+        id:
+          "$ref": "#/components/schemas/SHA256"
+        key:
+          "$ref": "#/components/schemas/ResourceKey"
+        name:
+          type: string
+        status:
+          "$ref": "#/components/schemas/ResourceStatus"
+        provenance:
+          "$ref": "#/components/schemas/Provenance"
+        evidence:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/EvidenceReference"
+          - type: 'null'
+      required:
+      - id
+      - key
+      - name
+      - status
+      - provenance
+      - evidence
+    GraphEdge:
+      type: object
+      properties:
+        id:
+          "$ref": "#/components/schemas/SHA256"
+        source:
+          "$ref": "#/components/schemas/SHA256"
+        target:
+          "$ref": "#/components/schemas/SHA256"
+        type:
+          type: string
+        from:
+          "$ref": "#/components/schemas/Timestamp"
+        until:
+          "$ref": "#/components/schemas/Timestamp"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        provenance:
+          "$ref": "#/components/schemas/Provenance"
+        uncertainty:
+          type: string
+        evidence:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EvidenceReference"
+      required:
+      - id
+      - source
+      - target
+      - type
+      - from
+      - revision
+      - provenance
+      - evidence
+    Topology:
+      type: object
+      properties:
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        nodes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GraphNode"
+        edges:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GraphEdge"
+        truncated:
+          type: boolean
+      required:
+      - at
+      - revision
+      - nodes
+      - edges
+      - truncated
+    AssociationReason:
+      type: object
+      properties:
+        code:
+          type: string
+        description:
+          type: string
+      required:
+      - code
+      - description
+    Association:
+      type: object
+      properties:
+        category:
+          type: string
+          enum:
+          - direct
+          - strong
+          - possible
+          - insufficient
+        event:
+          "$ref": "#/components/schemas/Record"
+        resource:
+          "$ref": "#/components/schemas/ResourceKey"
+        evidence:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/EvidenceReference"
+          - type: 'null'
+        reasons:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AssociationReason"
+      required:
+      - category
+      - event
+      - resource
+      - evidence
+      - reasons
+    Finding:
+      type: object
+      properties:
+        id:
+          type: string
+          maxLength: 160
+        ruleId:
+          type: string
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+        description:
+          type: string
+        severity:
+          type: string
+          examples:
+          - high
+          - medium
+        outcome:
+          "$ref": "#/components/schemas/Outcome"
+        detail:
+          type: string
+        resource:
+          "$ref": "#/components/schemas/ResourceKey"
+        resourceId:
+          "$ref": "#/components/schemas/SHA256"
+        provenance:
+          "$ref": "#/components/schemas/Provenance"
+        evidence:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/EvidenceReference"
+          - type: 'null'
+        requiredAttributes:
+          type: array
+          items:
+            type: string
+        documentation:
+          type: string
+          format: uri
+        remediation:
+          type: string
+      required:
+      - id
+      - ruleId
+      - version
+      - name
+      - description
+      - severity
+      - outcome
+      - detail
+      - resource
+      - resourceId
+      - provenance
+      - evidence
+      - requiredAttributes
+      - documentation
+      - remediation
+    ComparisonRequest:
+      type: object
+      properties:
+        before:
+          "$ref": "#/components/schemas/Selection"
+        after:
+          "$ref": "#/components/schemas/Selection"
+      required:
+      - before
+      - after
+      additionalProperties: false
+    ComparisonPoint:
+      type: object
+      properties:
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+      required:
+      - at
+      - revision
+    Comparison:
+      type: object
+      properties:
+        before:
+          "$ref": "#/components/schemas/ComparisonPoint"
+        after:
+          "$ref": "#/components/schemas/ComparisonPoint"
+        knowledgeChanged:
+          type: boolean
+        coverageChanged:
+          type: boolean
+        changes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ResourceChange"
+      required:
+      - before
+      - after
+      - knowledgeChanged
+      - coverageChanged
+      - changes
+    StateSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        status:
+          "$ref": "#/components/schemas/ResourceStatus"
+        provenance:
+          "$ref": "#/components/schemas/Provenance"
+        lifecycle:
+          type: string
+        observedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        evidence:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/EvidenceReference"
+          - type: 'null'
+        conflicts:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
+        frequency:
+          type: string
+          enum:
+          - DAILY
+          - CONTINUOUS
+        relationshipsKnown:
+          type: boolean
+      required:
+      - status
+      - provenance
+      - evidence
+      - relationshipsKnown
+    ResourceChange:
+      type: object
+      properties:
+        key:
+          "$ref": "#/components/schemas/ResourceKey"
+        resourceId:
+          "$ref": "#/components/schemas/SHA256"
+        kind:
+          type: string
+          enum:
+          - modified
+          - removed
+          - added
+          - unknown_to_known
+          - known_to_unknown
+        basis:
+          type: string
+          enum:
+          - observation
+          - knowledge
+          - mixed
+        before:
+          anyOf:
+          - "$ref": "#/components/schemas/StateSummary"
+          - type: 'null'
+        after:
+          anyOf:
+          - "$ref": "#/components/schemas/StateSummary"
+          - type: 'null'
+        lifecycleChanged:
+          type: boolean
+        evidenceQualityChanged:
+          type: boolean
+        configuration:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FieldChange"
+        supplementary:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FieldChange"
+        relationships:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/RelationshipChange"
+          - type: 'null'
+        findings:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/FindingChange"
+          - type: 'null'
+        truncated:
+          type: boolean
+      required:
+      - key
+      - resourceId
+      - kind
+      - basis
+      - before
+      - after
+      - lifecycleChanged
+      - evidenceQualityChanged
+      - configuration
+      - supplementary
+      - relationships
+      - findings
+      - truncated
+    FieldValue:
+      type: object
+      properties:
+        present:
+          type: boolean
+        value:
+          description: Any JSON value. Use present to distinguish an absent property from explicit null.
+      required:
+      - present
+      - value
+    FieldChange:
+      type: object
+      properties:
+        path:
+          type: string
+          description: JSON Pointer for a changed value.
+        before:
+          "$ref": "#/components/schemas/FieldValue"
+        after:
+          "$ref": "#/components/schemas/FieldValue"
+      required:
+      - path
+      - before
+      - after
+    RelationshipChange:
+      type: object
+      properties:
+        kind:
+          type: string
+          examples:
+          - added
+          - removed
+        relationship:
+          "$ref": "#/components/schemas/Relationship"
+      required:
+      - kind
+      - relationship
+    FindingChange:
+      type: object
+      properties:
+        ruleId:
+          type: string
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        kind:
+          type: string
+          examples:
+          - new
+          - resolved
+        before:
+          "$ref": "#/components/schemas/Outcome"
+        after:
+          "$ref": "#/components/schemas/Outcome"
+        evidence:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/EvidenceReference"
+          - type: 'null'
+      required:
+      - ruleId
+      - version
+      - kind
+      - evidence
+    ImportSummary:
+      type: object
+      properties:
+        encountered:
+          type: integer
+          format: int64
+          minimum: 0
+        accepted:
+          type: integer
+          format: int64
+          minimum: 0
+        duplicate:
+          type: integer
+          format: int64
+          minimum: 0
+        conflicting:
+          type: integer
+          format: int64
+          minimum: 0
+        unsupported:
+          type: integer
+          format: int64
+          minimum: 0
+        rejected:
+          type: integer
+          format: int64
+          minimum: 0
+        projection:
+          type: string
+          enum:
+          - current
+          - none
+      required:
+      - encountered
+      - accepted
+      - duplicate
+      - conflicting
+      - unsupported
+      - rejected
+      - projection
+    Artifact:
+      type: object
+      properties:
+        id:
+          "$ref": "#/components/schemas/ID"
+        workspace:
+          type: string
+        locator:
+          type: string
+        sha256:
+          "$ref": "#/components/schemas/SHA256"
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        encoding:
+          type: string
+          enum:
+          - identity
+          - gzip
+        submittedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        source:
+          type: string
+        integrity:
+          type: string
+          enum:
+          - unverified
+          - verified
+          - failed
+          - unavailable
+        status:
+          type: string
+          enum:
+          - queued
+          - completed
+          - failed
+          - cancelled
+        jobId:
+          type: integer
+          format: int64
+          minimum: 1
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+        summary:
+          "$ref": "#/components/schemas/ImportSummary"
+        error:
+          type: string
+        jobStatus:
+          type: string
+      required:
+      - id
+      - workspace
+      - locator
+      - sha256
+      - size
+      - encoding
+      - submittedAt
+      - source
+      - integrity
+      - status
+    Occurrence:
+      type: object
+      properties:
+        locator:
+          type: string
+        recordId:
+          "$ref": "#/components/schemas/SHA256"
+        disposition:
+          type: string
+          enum:
+          - accepted
+          - duplicate
+          - conflicting
+          - unsupported
+          - rejected
+        reason:
+          type: string
+      required:
+      - locator
+      - disposition
+    VerificationJob:
+      type: object
+      properties:
+        jobId:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          const: queued
+      required:
+      - jobId
+      - status
+    Note:
+      type: object
+      properties:
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - at
+      - text
+      additionalProperties: false
+    Export:
+      type: object
+      properties:
+        id:
+          "$ref": "#/components/schemas/ID"
+        caseId:
+          "$ref": "#/components/schemas/ID"
+        caseVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          enum:
+          - queued
+          - completed
+          - failed
+        requestedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        jobId:
+          type: integer
+          format: int64
+          minimum: 1
+        sha256:
+          "$ref": "#/components/schemas/SHA256"
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        error:
+          type: string
+      required:
+      - id
+      - caseId
+      - caseVersion
+      - status
+      - requestedAt
+    AuditEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        at:
+          "$ref": "#/components/schemas/Timestamp"
+        actor:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - target
+    InvestigationDraft:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 4000
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+          default: open
+        selection:
+          "$ref": "#/components/schemas/Selection"
+        from:
+          "$ref": "#/components/schemas/Timestamp"
+        resourceIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        artifactIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        recordIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        findingIds:
+          anyOf:
+          - type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 160
+            maxItems: 40
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/Note"
+            maxItems: 50
+          - type: 'null'
+        comparisons:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ComparisonRequest"
+            maxItems: 10
+          - type: 'null'
+      required:
+      - title
+      - selection
+      additionalProperties: false
+    InvestigationUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 4000
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+          default: open
+        selection:
+          "$ref": "#/components/schemas/Selection"
+        from:
+          "$ref": "#/components/schemas/Timestamp"
+        resourceIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        artifactIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        recordIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        findingIds:
+          anyOf:
+          - type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 160
+            maxItems: 40
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/Note"
+            maxItems: 50
+          - type: 'null'
+        comparisons:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ComparisonRequest"
+            maxItems: 10
+          - type: 'null'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+      required:
+      - title
+      - selection
+      - version
+      additionalProperties: false
+    Investigation:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 4000
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+          default: open
+        selection:
+          "$ref": "#/components/schemas/Selection"
+        from:
+          "$ref": "#/components/schemas/Timestamp"
+        resourceIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        artifactIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        recordIds:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ID"
+            maxItems: 40
+          - type: 'null'
+        findingIds:
+          anyOf:
+          - type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 160
+            maxItems: 40
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/Note"
+            maxItems: 50
+          - type: 'null'
+        comparisons:
+          anyOf:
+          - type: array
+            items:
+              "$ref": "#/components/schemas/ComparisonRequest"
+            maxItems: 10
+          - type: 'null'
+        id:
+          "$ref": "#/components/schemas/ID"
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAt:
+          "$ref": "#/components/schemas/Timestamp"
+        updatedAt:
+          "$ref": "#/components/schemas/Timestamp"
+      required:
+      - title
+      - description
+      - status
+      - selection
+      - resourceIds
+      - artifactIds
+      - recordIds
+      - findingIds
+      - notes
+      - comparisons
+      - id
+      - version
+      - createdAt
+      - updatedAt
+    WorkspacePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Workspace"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    AccountPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AccountRegion"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    RevisionPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/KnowledgeRevision"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    AssociationPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Association"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    ArtifactPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Artifact"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    OccurrencePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Occurrence"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    InvestigationPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Investigation"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    ExportPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Export"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    AuditPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AuditEntry"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+      required:
+      - items
+    EventPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Record"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+      required:
+      - items
+      - revision
+    FindingPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Finding"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+      required:
+      - items
+      - revision
+    CoveragePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CoverageState"
+        nextCursor:
+          "$ref": "#/components/schemas/Cursor"
+        revision:
+          "$ref": "#/components/schemas/RevisionNumber"
+      required:
+      - items
+      - revision
+externalDocs:
+  description: OpenAPI 3.1 specification
+  url: https://spec.openapis.org/oas/v3.1.0.html

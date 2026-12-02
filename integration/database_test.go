@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"chronos/db"
 	"chronos/internal/analysis"
 	"chronos/internal/domain"
 	"chronos/internal/ingestion"
@@ -28,6 +30,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
@@ -35,6 +39,15 @@ import (
 const testImage = "postgres:18.7-bookworm"
 
 func testDatabase(t testing.TB) *persistence.Store {
+	t.Helper()
+	store := isolatedDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	require(t, store.Migrate(ctx))
+	return store
+}
+
+func isolatedDatabase(t testing.TB) *persistence.Store {
 	t.Helper()
 	dsn := os.Getenv("CHRONOS_TEST_DATABASE_URL")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -74,9 +87,7 @@ func testDatabase(t testing.TB) *persistence.Store {
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	require(t, err)
 	t.Cleanup(pool.Close)
-	store := &persistence.Store{Pool: pool, Q: queries.New(pool)}
-	require(t, store.Migrate(ctx))
-	return store
+	return &persistence.Store{Pool: pool, Q: queries.New(pool)}
 }
 
 func require(t testing.TB, err error) {
@@ -304,6 +315,46 @@ func TestCoverageConflictRetainsItsKnowledgeBoundary(t *testing.T) {
 	if len(before.Coverage) != 1 || len(after.Coverage) != 1 ||
 		before.Coverage[0].Status != "recording" || after.Coverage[0].Status != "conflicting" {
 		t.Fatalf("recorder identity conflicts were dropped or leaked across revisions: before=%+v after=%+v", before.Coverage, after.Coverage)
+	}
+}
+
+func TestScopedCoverageMigrationPreservesPriorKnowledge(t *testing.T) {
+	store := isolatedDatabase(t)
+	ctx := context.Background()
+	files, err := fs.Sub(db.Migrations, "migrations")
+	require(t, err)
+	database := stdlib.OpenDBFromPool(store.Pool)
+	t.Cleanup(func() { _ = database.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, database, files)
+	require(t, err)
+	_, err = provider.UpTo(ctx, 1)
+	require(t, err)
+	ws, id := "migration", "prior-artifact"
+	workspace(t, store, ws)
+	queuedArtifact(t, store, ws, id, []byte(id))
+	key := awsKey("AWS::EC2::Instance", "i-0bcda81680c0e9dc3")
+	r := domain.Record{
+		ID: "legacy-record", Kind: domain.Coverage, Provider: "aws", Source: "aws-config", SourceID: "source",
+		Account: key.Account, Region: key.Region, Status: "resource_not_recorded", Revision: 1, ObservedAt: at(9, 0),
+		Resources: []domain.ResourceKey{key}, Evidence: domain.Ref{ArtifactID: id, Locator: "/0"},
+	}
+	_, err = store.Pool.Exec(ctx, `INSERT INTO knowledge_revisions(workspace,revision,ingested_at) VALUES($1,1,clock_timestamp())`, ws)
+	require(t, err)
+	_, err = store.Pool.Exec(ctx, `INSERT INTO evidence_records
+		(workspace,id,provider,source,source_id,account,region,kind,observed_at,revision,resource_key,resource_keys,fingerprint,artifact_id,body)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,1,'',$10,'first',$11,$12)`, ws, r.ID, r.Provider, r.Source, r.SourceID, r.Account, r.Region, string(r.Kind), r.ObservedAt, []string{key.Key()}, id, r)
+	require(t, err)
+	_, err = store.Pool.Exec(ctx, `UPDATE workspaces SET revision=1 WHERE id=$1`, ws)
+	require(t, err)
+	require(t, store.Migrate(ctx))
+	future := single(t, selected(t, store, ws, domain.Selection{At: at(9, 5)}, &key))
+	if future.Status != "unknown" || len(future.Evidence) != 1 || future.Evidence[0] != r.Evidence {
+		t.Fatalf("known coverage did not survive migration: %+v", future)
+	}
+	older := int64(0)
+	prior := selected(t, store, ws, domain.Selection{At: at(9, 5), Revision: &older}, &key)
+	if len(prior.Resources) != 0 {
+		t.Fatalf("migration exposed identity in earlier knowledge: %+v", prior)
 	}
 }
 
