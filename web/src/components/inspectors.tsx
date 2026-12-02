@@ -74,7 +74,7 @@ export function ResourceInspector({ state, id, selection, full }: {
           <strong>{finding.name}</strong><Badge value={finding.outcome} /><span>{finding.detail}</span>
         </li>)}</ul>
       </details>
-      {(workspace.role === 'admin' || workspace.role === 'investigator') && <Link className="button" to={'/investigations' +
+      {(workspace.role === 'administrator' || workspace.role === 'investigator') && <Link className="button" to={'/investigations' +
         parameters({ ...paramsObject(selection), resource: id, artifact: state.evidence?.[0]?.artifactId })}><FolderPlus size={15} /> Use in investigation</Link>}
     </> : id ? <Link className="button" to={'/infrastructure' + parameters({ ...paramsObject(selection), resource: id })}>
       Open infrastructure <ArrowRight size={16} /></Link> : null}
@@ -110,7 +110,7 @@ export function RecordInspector({ record, selection }: { record?: EvidenceRecord
     {record.configuration !== undefined && <details className="disclosure"><summary>Configuration capture</summary>
       <JsonView value={record.configuration} />
     </details>}
-    {(workspace.role === 'admin' || workspace.role === 'investigator') && <Link className="button" to={'/investigations' +
+    {(workspace.role === 'administrator' || workspace.role === 'investigator') && <Link className="button" to={'/investigations' +
       parameters({ ...paramsObject(selection), record: record.id, artifact: record.evidence.artifactId })}><FolderPlus size={15} /> Use in investigation</Link>}
   </div>
 }

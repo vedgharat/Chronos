@@ -232,3 +232,10 @@ export interface ResourceChange {
   findings?: { ruleId: string; version: number; kind: string; before?: string; after?: string; evidence?: Ref[] }[]
   truncated?: boolean
 }
+export interface Comparison {
+  before: { at: string; revision: number }
+  after: { at: string; revision: number }
+  knowledgeChanged: boolean
+  coverageChanged: boolean
+  changes: ResourceChange[]
+}

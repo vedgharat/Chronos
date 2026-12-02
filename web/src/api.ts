@@ -25,6 +25,7 @@ async function request(path: string, init?: RequestInit, workspace?: Workspace, 
   if (workspace) headers.set('X-Chronos-Workspace', workspace.id)
   if (identity) headers.set('X-Chronos-CSRF', identity.csrf)
   const response = await fetch('/api/v1' + path, { ...init, headers, credentials: 'same-origin' })
+  if (response.status === 401 && identity) window.dispatchEvent(new Event('chronos-session-expired'))
   if (!response.ok) throw await errorFrom(response)
   return response
 }
@@ -33,7 +34,7 @@ export function apiFor(workspace?: Workspace, identity?: Identity): API {
   return {
     async call<T>(path: string, init?: RequestInit): Promise<T> {
       const response = await request(path, init, workspace, identity)
-      if (response.status === 204) return undefined as T
+      if (response.status === 204 || !response.headers.get('Content-Type')?.includes('json')) return undefined as T
       return response.json() as Promise<T>
     },
     async download(path: string, name: string) {
