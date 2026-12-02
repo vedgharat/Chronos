@@ -1,12 +1,14 @@
 package jobs
 
 import (
+	"chronos/internal/storage"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"os"
+	"time"
 
 	"chronos/internal/integrity"
 	"chronos/internal/investigation"
@@ -23,11 +25,13 @@ type exportWorker struct {
 }
 
 func (w *exportWorker) Work(ctx context.Context, job *river.Job[exportArgs]) error {
+	start := time.Now()
 	err := w.q.export(ctx, job.Args.Workspace, job.Args.ID)
+	w.q.observe(job.Kind, start, err)
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, integrity.ErrContent) || errors.Is(err, integrity.ErrLimits) || errors.Is(err, os.ErrNotExist) || job.Attempt >= job.MaxAttempts {
+	if errors.Is(err, integrity.ErrContent) || errors.Is(err, integrity.ErrLimits) || errors.Is(err, os.ErrNotExist) || errors.Is(err, storage.ErrTooLarge) || job.Attempt >= job.MaxAttempts {
 		_, finalizeErr := w.q.DB.Pool.Exec(ctx, `UPDATE exports SET status='failed',error='bundle creation failed; check artifact availability and limits'
 			WHERE workspace=$1 AND id=$2 AND status='queued'`, job.Args.Workspace, job.Args.ID)
 		if finalizeErr == nil {
@@ -81,7 +85,7 @@ func (q *Queue) export(ctx context.Context, ws, id string) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	blob, err := q.Exports.Put(ctx, file, 4<<30)
+	blob, err := q.Exports.Put(ctx, file, e.ByteLimit)
 	if err != nil {
 		return err
 	}

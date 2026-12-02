@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"chronos/internal/storage"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
@@ -51,10 +53,14 @@ type Queue struct {
 	dir            string
 	workspaceQuota int64
 	uploadSlots    chan struct{}
+	duration       *prometheus.HistogramVec
 }
 
 func New(db *persistence.Store, vault, exports *storage.Vault, key ed25519.PrivateKey, tempDir string, work bool) (*Queue, error) {
 	q := &Queue{DB: db, Vault: vault, Exports: exports, key: key, dir: tempDir, workspaceQuota: DefaultWorkspaceQuota, uploadSlots: make(chan struct{}, 4)}
+	q.duration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "chronos_job_duration_seconds", Help: "Durable job attempt duration.", Buckets: prometheus.DefBuckets,
+	}, []string{"job", "result"})
 	config := &river.Config{JobTimeout: 4 * time.Minute, RescueStuckJobsAfter: 5 * time.Minute}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &importWorker{q: q})
@@ -93,7 +99,12 @@ func (q *Queue) Submit(ctx context.Context, ws, actor, locator string, src io.Re
 	if err != nil {
 		return persistence.Artifact{}, err
 	}
-	defer q.releaseUpload(ctx, ws, id)
+	committed := false
+	defer func() {
+		if !committed {
+			q.releaseUpload(ctx, ws, id)
+		}
+	}()
 	blob, err := q.Vault.Put(ctx, src, allowance)
 	if allowance < MaxUpload && errors.Is(err, storage.ErrTooLarge) {
 		return persistence.Artifact{}, ErrCapacity
@@ -101,38 +112,43 @@ func (q *Queue) Submit(ctx context.Context, ws, actor, locator string, src io.Re
 	if err != nil {
 		return persistence.Artifact{}, err
 	}
-	err = pgx.BeginFunc(ctx, q.DB.Pool, func(tx pgx.Tx) error {
+	// Durable bytes have been finalized. Complete the metadata transaction
+	// even if the submitting client disconnected just after upload.
+	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+	defer cancel()
+	err = pgx.BeginFunc(publishCtx, q.DB.Pool, func(tx pgx.Tx) error {
 		queriesTx := q.DB.Q.WithTx(tx)
-		if _, err := queriesTx.LockWorkspaceRevision(ctx, ws); err != nil {
+		if _, err := queriesTx.LockWorkspaceRevision(publishCtx, ws); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `DELETE FROM upload_reservations WHERE workspace=$1 AND id=$2 AND expires_at>clock_timestamp()`, ws, id)
+		tag, err := tx.Exec(publishCtx, `DELETE FROM upload_reservations WHERE workspace=$1 AND id=$2 AND expires_at>clock_timestamp()`, ws, id)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() != 1 {
 			return ErrCapacity
 		}
-		if _, err := tx.Exec(ctx, `UPDATE workspaces SET evidence_bytes=evidence_bytes+$2 WHERE id=$1`, ws, blob.Size); err != nil {
+		if _, err := tx.Exec(publishCtx, `UPDATE workspaces SET evidence_bytes=evidence_bytes+$2 WHERE id=$1`, ws, blob.Size); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO artifacts(workspace,id,locator,sha256,size_bytes,encoding,submitter)
+		if _, err := tx.Exec(publishCtx, `INSERT INTO artifacts(workspace,id,locator,sha256,size_bytes,encoding,submitter)
 			VALUES($1,$2,$3,$4,$5,$6,$7)`, ws, id, locator, blob.Hash, blob.Size, blob.Encoding, actor); err != nil {
 			return err
 		}
-		job, err := q.Client.InsertTx(ctx, tx, importArgs{ws, id}, &river.InsertOpts{MaxAttempts: 5})
+		job, err := q.Client.InsertTx(publishCtx, tx, importArgs{ws, id}, &river.InsertOpts{MaxAttempts: 5})
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE artifacts SET job_id=$3 WHERE workspace=$1 AND id=$2`, ws, id, job.Job.ID); err != nil {
+		if _, err := tx.Exec(publishCtx, `UPDATE artifacts SET job_id=$3 WHERE workspace=$1 AND id=$2`, ws, id, job.Job.ID); err != nil {
 			return err
 		}
-		return queriesTx.AppendAudit(ctx, queries.AppendAuditParams{Workspace: ws, Actor: actor, Action: "artifact.submitted", Target: id})
+		return queriesTx.AppendAudit(publishCtx, queries.AppendAuditParams{Workspace: ws, Actor: actor, Action: "artifact.submitted", Target: id})
 	})
 	if err != nil {
 		return persistence.Artifact{}, err
 	}
-	return q.DB.Artifact(ctx, ws, id)
+	committed = true
+	return q.DB.Artifact(publishCtx, ws, id)
 }
 
 func (q *Queue) Cancel(ctx context.Context, ws, id, actor string) error {
@@ -162,20 +178,32 @@ func (q *Queue) Cancel(ctx context.Context, ws, id, actor string) error {
 
 func (q *Queue) SubmitExport(ctx context.Context, ws, actor string, report investigation.Report) (persistence.Export, error) {
 	id := ID()
-	err := pgx.BeginFunc(ctx, q.DB.Pool, func(tx pgx.Tx) error {
+	serialized, err := json.Marshal(report)
+	if err != nil {
+		return persistence.Export{}, err
+	}
+	var artifactBytes int64
+	if err := q.DB.Pool.QueryRow(ctx, `SELECT COALESCE(sum(size_bytes),0) FROM artifacts WHERE workspace=$1 AND id=ANY($2)`, ws, report.ArtifactIDs).Scan(&artifactBytes); err != nil {
+		return persistence.Export{}, err
+	}
+	const archiveLimit int64 = 4 << 30
+	allowance := min(archiveLimit, artifactBytes+3*int64(len(serialized))+(1<<20))
+	err = pgx.BeginFunc(ctx, q.DB.Pool, func(tx pgx.Tx) error {
 		queriesTx := q.DB.Q.WithTx(tx)
 		if _, err := queriesTx.LockWorkspaceRevision(ctx, ws); err != nil {
 			return err
 		}
 		var pending int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM exports WHERE workspace=$1 AND status='queued'`, ws).Scan(&pending); err != nil {
+		var occupied int64
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status='queued'),COALESCE(sum(COALESCE(size_bytes,byte_limit)),0)
+			FROM exports WHERE workspace=$1 AND status IN ('queued','completed')`, ws).Scan(&pending, &occupied); err != nil {
 			return err
 		}
-		if pending >= 8 {
+		if pending >= 8 || occupied > DefaultWorkspaceQuota-allowance {
 			return ErrCapacity
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO exports(workspace,id,investigation_id,case_version,report)
-			VALUES($1,$2,$3,$4,$5)`, ws, id, report.Case.ID, report.Case.Version, report); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO exports(workspace,id,investigation_id,case_version,report,byte_limit)
+			VALUES($1,$2,$3,$4,$5,$6)`, ws, id, report.Case.ID, report.Case.Version, serialized, allowance); err != nil {
 			return err
 		}
 		job, err := q.Client.InsertTx(ctx, tx, exportArgs{ws, id}, &river.InsertOpts{MaxAttempts: 4})
@@ -248,4 +276,13 @@ func errorClass(err error) string {
 		return "cancelled"
 	}
 	return "storage_or_database"
+}
+
+func (q *Queue) Metrics() prometheus.Collector { return q.duration }
+func (q *Queue) observe(kind string, start time.Time, err error) {
+	result := "handled"
+	if err != nil {
+		result = "retry"
+	}
+	q.duration.WithLabelValues(kind, result).Observe(time.Since(start).Seconds())
 }

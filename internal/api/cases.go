@@ -210,7 +210,7 @@ func (s *Server) createExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if len(data) > 8<<20 {
+	if len(data) > maxReportBytes {
 		s.fail(w, r, persistence.ErrLimit)
 		return
 	}
@@ -222,6 +222,23 @@ func (s *Server) createExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Location", "/api/v1/exports/"+e.ID)
 	jsonResponse(w, 202, e)
 }
+
+const maxReportBytes = 8 << 20
+
+type reportBudget int
+
+func (budget *reportBudget) use(part any) error {
+	b, err := json.Marshal(part)
+	if err != nil {
+		return err
+	}
+	*budget += reportBudget(len(b))
+	if *budget > maxReportBytes {
+		return persistence.ErrLimit
+	}
+	return nil
+}
+
 func (s *Server) prepareReport(r *http.Request, ws string, c investigation.Case) (investigation.Report, error) {
 	report := investigation.Report{Case: c, ArtifactIDs: []string{}, Events: []domain.Record{}}
 	snap, err := s.completeSnapshot(r, ws, c.Selection)
@@ -232,6 +249,12 @@ func (s *Server) prepareReport(r *http.Request, ws string, c investigation.Case)
 		snap.Resources = slices.DeleteFunc(snap.Resources, func(r domain.ResourceState) bool { return !slices.Contains(c.ResourceIDs, r.ID) })
 	}
 	report.Snapshot = snap
+	var budget reportBudget
+	for _, part := range []any{c, snap} {
+		if err := budget.use(part); err != nil {
+			return report, err
+		}
+	}
 	artifacts := make(map[string]bool)
 	for _, id := range c.ArtifactIDs {
 		artifacts[id] = true
@@ -254,6 +277,9 @@ func (s *Server) prepareReport(r *http.Request, ws string, c investigation.Case)
 			return report, err
 		}
 		for _, item := range items {
+			if err := budget.use(item); err != nil {
+				return report, err
+			}
 			add(item.Evidence)
 		}
 		correlations = append(correlations, items...)
@@ -265,6 +291,9 @@ func (s *Server) prepareReport(r *http.Request, ws string, c investigation.Case)
 	for _, id := range c.RecordIDs {
 		event, err := s.db.Record(r.Context(), ws, id, snap.Revision)
 		if err != nil {
+			return report, err
+		}
+		if err := budget.use(event); err != nil {
 			return report, err
 		}
 		report.Events = append(report.Events, event)
@@ -281,6 +310,9 @@ func (s *Server) prepareReport(r *http.Request, ws string, c investigation.Case)
 		for _, event := range events {
 			if slices.Contains(c.RecordIDs, event.ID) {
 				continue
+			}
+			if err := budget.use(event); err != nil {
+				return report, err
 			}
 			report.Events = append(report.Events, event)
 			add([]domain.Ref{event.Evidence})
@@ -305,7 +337,11 @@ func (s *Server) prepareReport(r *http.Request, ws string, c investigation.Case)
 		for _, state := range after.Resources {
 			add(state.Evidence)
 		}
-		comparisons = append(comparisons, analysis.Compare(before, after))
+		result := analysis.Compare(before, after)
+		if err := budget.use(result); err != nil {
+			return report, err
+		}
+		comparisons = append(comparisons, result)
 	}
 	if len(artifacts) == 0 || len(artifacts) > 100 {
 		return report, persistence.ErrLimit
@@ -317,6 +353,9 @@ func (s *Server) prepareReport(r *http.Request, ws string, c investigation.Case)
 	findings := analysis.Findings(snap)
 	if len(c.FindingIDs) > 0 {
 		findings = slices.DeleteFunc(findings, func(f analysis.Finding) bool { return !slices.Contains(c.FindingIDs, f.ID) })
+	}
+	if err := budget.use(findings); err != nil {
+		return report, err
 	}
 	report.Findings, err = json.Marshal(findings)
 	if err != nil {

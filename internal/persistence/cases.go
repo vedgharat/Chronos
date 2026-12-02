@@ -81,6 +81,7 @@ type Export struct {
 	Hash        string          `json:"sha256,omitempty"`
 	Size        *int64          `json:"size,omitempty"`
 	Error       string          `json:"error,omitempty"`
+	ByteLimit   int64           `json:"-"`
 	Report      json.RawMessage `json:"-"`
 }
 
@@ -95,8 +96,8 @@ func (s *Store) Export(ctx context.Context, ws, id string, includeReport bool) (
 	dest := exportDest(&e)
 	fields := exportFields
 	if includeReport {
-		fields += ",report"
-		dest = append(dest, &e.Report)
+		fields += ",report,byte_limit"
+		dest = append(dest, &e.Report, &e.ByteLimit)
 	}
 	err := s.Pool.QueryRow(ctx, `SELECT `+fields+` FROM exports WHERE workspace=$1 AND id=$2`, ws, id).Scan(dest...)
 	return e, absent(err)

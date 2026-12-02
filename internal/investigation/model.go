@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"chronos/internal/analysis"
 	"chronos/internal/domain"
 )
 
@@ -111,6 +112,7 @@ func (r Report) Markdown() []byte {
 	fmt.Fprintf(&b, "Observation time %s. Knowledge revision %d.\n\n", r.Snapshot.At.Format(time.RFC3339Nano), r.Snapshot.Revision)
 	b.WriteString("## Case notes\n\n")
 	quote := func(s string) {
+		s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 		for _, line := range strings.Split(s, "\n") {
 			fmt.Fprintf(&b, "    %s\n", line)
 		}
@@ -125,7 +127,35 @@ func (r Report) Markdown() []byte {
 	for _, state := range r.Snapshot.Resources {
 		quote(fmt.Sprintf("%s %s / %s / %s / %s", state.Key.Type, state.Key.ID, state.Status, state.Provenance, state.Lifecycle))
 	}
-	fmt.Fprintf(&b, "Artifacts in this bundle %d. Explicit coverage observations %d.\n\n", len(r.ArtifactIDs), len(r.Snapshot.Coverage))
+	b.WriteString("## Coverage\n\n")
+	for _, c := range r.Snapshot.Coverage {
+		quote(fmt.Sprintf("%s / %s · %s · %s · %s %s", c.Account, c.Region, c.Status, c.ObservedAt.UTC().Format(time.RFC3339Nano), c.Evidence.ArtifactID, c.Evidence.Locator))
+	}
+	b.WriteString("## Findings\n\n")
+	var findings []analysis.Finding
+	if json.Unmarshal(r.Findings, &findings) == nil {
+		for _, f := range findings {
+			if f.Outcome == "not_applicable" {
+				continue
+			}
+			quote(fmt.Sprintf("%s v%d · %s · %s · %s", f.RuleID, f.Version, f.Resource.ID, f.Outcome, f.Detail))
+		}
+	}
+	b.WriteString("## Comparisons and associations\n\n")
+	var comparisons []analysis.Comparison
+	if json.Unmarshal(r.Comparisons, &comparisons) == nil {
+		for _, c := range comparisons {
+			quote(fmt.Sprintf("%s (revision %d) → %s (revision %d) · %d changed resource identities",
+				c.Before.At.Format(time.RFC3339Nano), c.Before.Revision, c.After.At.Format(time.RFC3339Nano), c.After.Revision, len(c.Changes)))
+		}
+	}
+	var associations []analysis.Association
+	if json.Unmarshal(r.Associations, &associations) == nil {
+		for _, a := range associations {
+			quote(fmt.Sprintf("%s · %s · %s · %s", a.Category, a.Event.ObservedAt.UTC().Format(time.RFC3339Nano), a.Event.Operation, a.Resource.ID))
+		}
+	}
+	fmt.Fprintf(&b, "Artifacts in this bundle %d. Selected source events %d.\n\n", len(r.ArtifactIDs), len(r.Events))
 	b.WriteString("Configuration captures establish observations at source-reported times. Between captures, configuration changes may be unobserved. Derived claims, unknown fields, rule evaluations and candidate associations appear with supporting evidence in report.json. Source authenticity and source completeness remain unverified.\n")
 	return []byte(b.String())
 }

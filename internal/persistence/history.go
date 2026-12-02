@@ -106,7 +106,7 @@ func (s *Store) RecorderEvidence(ctx context.Context, ws string, at time.Time, r
 		return nil, err
 	}
 	defer rows.Close()
-	records, err := pgx.CollectRows(rows, readRecord)
+	records, err := collectRecords(rows, 32<<20)
 	if len(records) > 20000 {
 		return nil, ErrLimit
 	}
@@ -129,12 +129,6 @@ const eventSelect = `SELECT r.body, (c.first_revision IS NOT NULL AND c.first_re
 FROM evidence_records r LEFT JOIN evidence_conflicts c ON c.workspace=r.workspace AND
  (c.provider,c.source,c.account,c.region,c.source_id)=(r.provider,r.source,r.account,r.region,r.source_id)`
 
-func readRecord(row pgx.CollectableRow) (domain.Record, error) {
-	var r domain.Record
-	err := row.Scan(&r, &r.IdentityConflict)
-	return r, err
-}
-
 func (s *Store) Events(ctx context.Context, ws string, rev int64, f EventFilter, limit int) ([]domain.Record, error) {
 	rows, err := s.Pool.Query(ctx, eventSelect+`
  WHERE r.workspace=$1 AND r.revision<=$2 AND r.observed_at BETWEEN $3 AND $4
@@ -150,7 +144,11 @@ func (s *Store) Events(ctx context.Context, ws string, rev int64, f EventFilter,
 		return nil, err
 	}
 	defer rows.Close()
-	records := make([]domain.Record, 0, limit)
+	return collectRecords(rows, 32<<20)
+}
+
+func collectRecords(rows pgx.Rows, maxBytes int) ([]domain.Record, error) {
+	records := make([]domain.Record, 0)
 	total := 0
 	for rows.Next() {
 		var raw []byte
@@ -159,7 +157,7 @@ func (s *Store) Events(ctx context.Context, ws string, rev int64, f EventFilter,
 			return nil, err
 		}
 		total += len(raw)
-		if total > 32<<20 {
+		if total > maxBytes {
 			return nil, ErrLimit
 		}
 		var record domain.Record
@@ -226,7 +224,7 @@ func (s *Store) AuditBySourceID(ctx context.Context, ws string, revision int64, 
 		return nil, err
 	}
 	defer rows.Close()
-	records, err := pgx.CollectRows(rows, readRecord)
+	records, err := collectRecords(rows, 32<<20)
 	if len(records) > 500 {
 		return nil, ErrLimit
 	}

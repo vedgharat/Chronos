@@ -2,7 +2,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -112,6 +114,13 @@ func Run(workerOnly bool) error {
 	key, err := integrity.LoadPrivateKey(privatePath)
 	if err != nil {
 		return err
+	}
+	public, err := integrity.LoadPublicKey(publicPath)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(public, key.Public().(ed25519.PublicKey)) {
+		return errors.New("Chronos signing keys do not match")
 	}
 	work := workerOnly || os.Getenv("CHRONOS_EXTERNAL_WORKER") != "1"
 	queue, err := jobs.New(db, vault, exports, key, temp, work)

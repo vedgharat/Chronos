@@ -43,10 +43,12 @@ The separate warm diagnostics at 10,000 observations recorded 2.75 ms median for
 
 The in-memory benchmark uses 10,000 mixed records over 400 identity slots. The reference walks immutable evidence. The materialized variant filters precomputed intervals and applies read-time provenance. This isolates the algorithms from database transport and durable writes.
 
-| Mode | Mean time | Go allocation |
-| --- | ---: | ---: |
-| Replay one selection | 6.55 ms | 10.99 MB/op |
-| Filter precomputed ranges | 0.100 ms | 0.45 MB/op |
-| Project all intervals | 20.50 ms | 41.05 MB/op |
+| Mode | Initial mean | Optimized mean | Optimized Go allocation |
+| --- | ---: | ---: | ---: |
+| Replay one selection | 6.55 ms | 4.99 ms | 10.44 MB/op |
+| Filter precomputed ranges | 0.100 ms | 0.100 ms | 0.45 MB/op |
+| Project all intervals | 20.50 ms | 16.69 ms | 38.44 MB/op |
+
+The optimization keys intermediate maps by typed resource identity and computes the opaque sort identifier once per resource. It also defers provenance-list allocations until a source identity has multiple records. The projector used 210,223 allocations per measured iteration after these changes, compared with 279,635 initially. These measurements are from the same deterministic input and independent runs.
 
 See the projection invariants and limits in [Bitemporal reconstruction](temporal.md).

@@ -17,7 +17,6 @@ const (
 	fail          = "fail"
 	unknown       = "unknown"
 	notApplicable = "not_applicable"
-	version       = 1
 )
 
 type Finding struct {
@@ -47,13 +46,15 @@ type configInput struct {
 type rule struct {
 	id, name, resourceType, severity        string
 	description, documentation, remediation string
+	version                                 int
 	requires                                []string
 	evaluate                                func(configInput) (string, string)
 }
 
 var rules = []rule{
 	{
-		id: "s3-public-access-block", name: "S3 bucket public access protection", resourceType: "AWS::S3::Bucket", severity: "high",
+		version: 1,
+		id:      "s3-public-access-block", name: "S3 bucket public access protection", resourceType: "AWS::S3::Bucket", severity: "high",
 		description:   "Evaluates the four recorded bucket-level public access protections.",
 		requires:      []string{"supplementary.PublicAccessBlockConfiguration.blockPublicAcls", "supplementary.PublicAccessBlockConfiguration.ignorePublicAcls", "supplementary.PublicAccessBlockConfiguration.blockPublicPolicy", "supplementary.PublicAccessBlockConfiguration.restrictPublicBuckets"},
 		documentation: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html",
@@ -61,7 +62,8 @@ var rules = []rule{
 		evaluate:      checkPublicAccessBlock,
 	},
 	{
-		id: "s3-default-encryption", name: "S3 bucket default encryption record", resourceType: "AWS::S3::Bucket", severity: "medium",
+		version: 1,
+		id:      "s3-default-encryption", name: "S3 bucket default encryption record", resourceType: "AWS::S3::Bucket", severity: "medium",
 		description:   "Evaluates the explicitly recorded bucket default server-side encryption settings.",
 		requires:      []string{"supplementary.ServerSideEncryptionConfiguration.rules[].applyServerSideEncryptionByDefault.sseAlgorithm"},
 		documentation: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html",
@@ -69,7 +71,8 @@ var rules = []rule{
 		evaluate:      checkS3Encryption,
 	},
 	{
-		id: "sg-sensitive-world-ingress", name: "Unrestricted sensitive ingress", resourceType: "AWS::EC2::SecurityGroup", severity: "high",
+		version: 1,
+		id:      "sg-sensitive-world-ingress", name: "Unrestricted sensitive ingress", resourceType: "AWS::EC2::SecurityGroup", severity: "high",
 		description:   "Checks recorded internet-wide CIDRs for all protocols or TCP ports 22, 1433, 1521, 3306, 3389, 5432, 6379 and 27017.",
 		requires:      []string{"configuration.ipPermissions[].ipProtocol", "configuration.ipPermissions[].fromPort/toPort for TCP", "configuration.ipPermissions[].ipRanges/ipv4Ranges and ipv6Ranges for eligible permissions"},
 		documentation: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-rules.html",
@@ -77,7 +80,8 @@ var rules = []rule{
 		evaluate:      checkSGIngress,
 	},
 	{
-		id: "ec2-imdsv2", name: "EC2 metadata token requirement", resourceType: "AWS::EC2::Instance", severity: "medium",
+		version: 1,
+		id:      "ec2-imdsv2", name: "EC2 metadata token requirement", resourceType: "AWS::EC2::Instance", severity: "medium",
 		description:   "Evaluates the recorded metadata endpoint status and whether HTTP tokens are required.",
 		requires:      []string{"configuration.metadataOptions.httpTokens, or an explicitly disabled endpoint"},
 		documentation: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html",
@@ -85,7 +89,8 @@ var rules = []rule{
 		evaluate:      checkIMDS,
 	},
 	{
-		id: "rds-public-access", name: "RDS recorded public access", resourceType: "AWS::RDS::DBInstance", severity: "high",
+		version: 1,
+		id:      "rds-public-access", name: "RDS recorded public access", resourceType: "AWS::RDS::DBInstance", severity: "high",
 		description:   "Checks the database instance's recorded public-access flag.",
 		requires:      []string{"configuration.publiclyAccessible"},
 		documentation: "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.html",
@@ -93,7 +98,8 @@ var rules = []rule{
 		evaluate:      booleanFlag("publiclyAccessible", false),
 	},
 	{
-		id: "rds-encryption", name: "RDS recorded storage encryption", resourceType: "AWS::RDS::DBInstance", severity: "medium",
+		version: 1,
+		id:      "rds-encryption", name: "RDS recorded storage encryption", resourceType: "AWS::RDS::DBInstance", severity: "medium",
 		description:   "Checks the database instance's recorded storage-encryption flag.",
 		requires:      []string{"configuration.storageEncrypted"},
 		documentation: "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html",
@@ -101,7 +107,8 @@ var rules = []rule{
 		evaluate:      booleanFlag("storageEncrypted", true),
 	},
 	{
-		id: "iam-broad-action", name: "IAM supported action wildcards", resourceType: "AWS::IAM::Policy", severity: "medium",
+		version: 1,
+		id:      "iam-broad-action", name: "IAM supported action wildcards", resourceType: "AWS::IAM::Policy", severity: "medium",
 		description:   "Looks for Allow statements with all actions or all actions for one service in a recorded policy document.",
 		requires:      []string{"configuration.policyDocument or default policy version", "Policy Statement[].Effect/Action/Resource"},
 		documentation: "https://docs.aws.amazon.com/config/latest/developerguide/iam-policy-no-statements-with-full-access.html",
@@ -109,7 +116,8 @@ var rules = []rule{
 		evaluate:      checkIAMWildcard,
 	},
 	{
-		id: "cloudtrail-logging", name: "CloudTrail recorded logging status", resourceType: "AWS::CloudTrail::Trail", severity: "high",
+		version: 1,
+		id:      "cloudtrail-logging", name: "CloudTrail recorded logging status", resourceType: "AWS::CloudTrail::Trail", severity: "high",
 		description:   "Checks observed trail logging status when an explicit status field is available.",
 		requires:      []string{"configuration.isLogging or supplementary.TrailStatus.IsLogging"},
 		documentation: "https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_GetTrailStatus.html",
@@ -117,7 +125,8 @@ var rules = []rule{
 		evaluate:      checkTrailLogging,
 	},
 	{
-		id: "cloudtrail-log-validation", name: "CloudTrail recorded log validation", resourceType: "AWS::CloudTrail::Trail", severity: "medium",
+		version: 1,
+		id:      "cloudtrail-log-validation", name: "CloudTrail recorded log validation", resourceType: "AWS::CloudTrail::Trail", severity: "medium",
 		description:   "Checks whether the observed trail is configured to produce log-file validation digests.",
 		requires:      []string{"configuration.logFileValidationEnabled"},
 		documentation: "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html",
@@ -169,7 +178,7 @@ func runRules(state domain.ResourceState) []Finding {
 		}
 		id := sha256.Sum256([]byte(resourceID + "/" + r.id))
 		result = append(result, Finding{
-			ID: hex.EncodeToString(id[:]), RuleID: r.id, Version: version, Evaluation: "reevaluated", Name: r.name, Description: r.description,
+			ID: hex.EncodeToString(id[:]), RuleID: r.id, Version: r.version, Evaluation: "reevaluated", Name: r.name, Description: r.description,
 			Severity: r.severity, Outcome: outcome, Detail: detail, Resource: state.Key, ResourceID: resourceID,
 			Provenance: state.Provenance, Evidence: state.Evidence, RequiredAttributes: r.requires,
 			Documentation: r.documentation, Remediation: r.remediation,

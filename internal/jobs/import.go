@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"time"
 
 	"chronos/internal/ingestion"
 	"chronos/internal/persistence"
@@ -22,7 +23,9 @@ type importWorker struct {
 }
 
 func (w *importWorker) Work(ctx context.Context, job *river.Job[importArgs]) error {
+	start := time.Now()
 	err := w.q.importEvidence(ctx, job.Args.Workspace, job.Args.ID)
+	w.q.observe(job.Kind, start, err)
 	if err == nil {
 		return nil
 	}

@@ -130,6 +130,17 @@ func TestAPIAuthorizationAndSignedExport(t *testing.T) {
 	const at = "2026-01-15T11:00:00Z"
 	call(http.MethodGet, "/api/v1/state?at="+at, token, "default", "", nil, 200)
 	call(http.MethodGet, "/api/v1/topology?at="+at, token, "default", "", nil, 200)
+	timeline := call(http.MethodGet, "/api/v1/timeline?at="+at+"&activity=all", analyst, "default", "", nil, 200)
+	var feed struct {
+		Items      []json.RawMessage              `json:"items"`
+		Activities []persistence.TimelineActivity `json:"activities"`
+	}
+	require(t, json.Unmarshal(timeline.Body.Bytes(), &feed))
+	if len(feed.Items) == 0 || len(feed.Activities) == 0 || feed.Activities[0].Finding == nil ||
+		feed.Activities[0].Finding.Evaluation != "recorded" {
+		t.Fatalf("historical feed did not distinguish recorded evaluations from source records: %+v", feed)
+	}
+	call(http.MethodGet, "/api/v1/timeline?at="+at+"&activity=rule_evaluation&kind=audit", analyst, "default", "", nil, 400)
 	call(http.MethodPost, "/api/v1/comparisons", token, "default", "", []byte(`{"before":{"at":"2026-01-15T09:00:00Z"},"after":{"at":"`+at+`"}}`), 200)
 	draft := []byte(`{"title":"Synthetic review","selection":{"at":"` + at + `"},"artifactIds":["` + a.ID + `"]}`)
 	var c investigation.Case
