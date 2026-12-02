@@ -24,6 +24,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
@@ -58,7 +59,7 @@ func New(db *persistence.Store, jobs *jobs.Queue, options Options) (*Server, htt
 	server.duration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name: "chronos_http_request_seconds", Help: "HTTP request duration by route and status class.", Buckets: prometheus.DefBuckets,
 	}, []string{"route", "status"})
-	server.metrics.MustRegister(server.duration, prometheus.NewGoCollector(), jobs.Metrics())
+	server.metrics.MustRegister(server.duration, collectors.NewGoCollector(), jobs.Metrics())
 	router := chi.NewRouter()
 	router.Use(server.headers)
 	router.Use(server.checkHost(origin.Host))

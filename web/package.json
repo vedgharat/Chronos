@@ -21,6 +21,7 @@
     "@tanstack/react-virtual": "3.14.31",
     "cytoscape": "3.35.0",
     "d3": "7.9.2",
+    "lossless-json": "4.3.4",
     "lucide-react": "1.86.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

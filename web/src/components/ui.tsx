@@ -1,6 +1,7 @@
 import { AlertCircle, ArrowUpRight, CircleDashed, LoaderCircle, Vault } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { formatEvidenceJSON } from '../evidence-json'
 import type { Ref } from '../types'
 import { fromUtcInput, toUtcInput } from '../time'
 
@@ -45,7 +46,7 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
   </div>
 }
 export function JsonView({ value }: { value: unknown }) {
-  return value === undefined ? <p className="muted">Unknown</p> : <pre className="json">{JSON.stringify(value, null, 2)}</pre>
+  return value === undefined ? <p className="muted">Unknown</p> : <pre className="json">{formatEvidenceJSON(value)}</pre>
 }
 export function EvidenceLinks({ evidence }: { evidence?: Ref[] | null }) {
   const unique = [...new Map(evidence?.map(ref => [JSON.stringify([ref.artifactId, ref.locator]), ref])).values()]

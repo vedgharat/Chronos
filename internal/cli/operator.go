@@ -28,7 +28,7 @@ func (c *configuration) healthCommand() *cobra.Command {
 			}
 			defer res.Body.Close()
 			if res.StatusCode != http.StatusOK {
-				return errors.New("Chronos is unavailable")
+				return errors.New("server is unavailable")
 			}
 			return output(cmd, map[string]string{"status": "ready"})
 		}}

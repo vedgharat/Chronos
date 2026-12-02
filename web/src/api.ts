@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { readEvidenceJSON } from './evidence-json'
 import type { Identity, Page, Selection, Workspace } from './types'
 
 export class APIError extends Error {
@@ -35,7 +36,7 @@ export function apiFor(workspace?: Workspace, identity?: Identity): API {
     async call<T>(path: string, init?: RequestInit): Promise<T> {
       const response = await request(path, init, workspace, identity)
       if (response.status === 204 || !response.headers.get('Content-Type')?.includes('json')) return undefined as T
-      return response.json() as Promise<T>
+      return readEvidenceJSON(await response.text()) as T
     },
     async download(path: string, name: string) {
       const response = await request(path, {}, workspace, identity)

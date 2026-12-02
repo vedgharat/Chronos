@@ -120,7 +120,7 @@ func Run(workerOnly bool) error {
 		return err
 	}
 	if !bytes.Equal(public, key.Public().(ed25519.PublicKey)) {
-		return errors.New("Chronos signing keys do not match")
+		return errors.New("signing keys do not match")
 	}
 	work := workerOnly || os.Getenv("CHRONOS_EXTERNAL_WORKER") != "1"
 	queue, err := jobs.New(db, vault, exports, key, temp, work)
