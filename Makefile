@@ -6,11 +6,15 @@ TOOLBIN ?= $(CURDIR)/.cache/binaries
 GO_VERSION := 1.27.4
 PG_IMAGE := postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
 
+export STATICCHECK_CACHE ?= $(CURDIR)/.cache/staticcheck
 export GOCACHE ?= $(CURDIR)/.cache/go-build
 export GOMODCACHE ?= $(CURDIR)/.cache/go-mod
 export npm_config_cache ?= $(CURDIR)/.cache/npm
 export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.cache/playwright
 export GOTELEMETRY := off
+ifneq ($(wildcard .tools/go/bin/go),)
+export PATH := $(CURDIR)/.tools/go/bin:$(PATH)
+endif
 
 .PHONY: bootstrap tools build build-backend dev native demo down reset-demo test test-race test-integration test-e2e lint security sbom benchmark verify container-check
 

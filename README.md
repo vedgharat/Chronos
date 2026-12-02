@@ -31,7 +31,7 @@ make bootstrap
 make demo
 ```
 
-Open <http://127.0.0.1:8080> and choose **Open synthetic workspace**. The demo uses a private PostgreSQL Unix socket and a dedicated evidence directory under `.local/native/demo`. The application makes no AWS calls. After bootstrap, the demo can run offline using the local dependencies.
+Open <http://127.0.0.1:8080> and choose **Open demo workbench**. The demo uses a private PostgreSQL Unix socket and a dedicated evidence directory under `.local/native/demo`. The application makes no AWS calls. After bootstrap, the demo can run offline using the local dependencies.
 
 1. On **Timeline**, select `2026-01-15 11:00 UTC`. Open the affected S3 bucket and review recorded public-access protection, audit associations, and original evidence.
 2. On **Compare states**, compare 09:00, 11:00, and 13:00 UTC. The corresponding captures show the baseline, regression and restoration.

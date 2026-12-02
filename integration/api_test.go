@@ -77,6 +77,9 @@ func TestAPIAuthorizationAndSignedExport(t *testing.T) {
 	}
 	call(http.MethodPost, "/api/v1/session/enroll", "", "", "", enroll, 409)
 	call(http.MethodGet, "/api/v1/evidence", token, "private", "", nil, 404)
+	otherID := jobs.ID()
+	queuedArtifact(t, db, "private", otherID, []byte("{}"))
+	call(http.MethodGet, "/api/v1/evidence/"+otherID, token, "default", "", nil, 404)
 	call(http.MethodGet, "/api/v1/state?revision=99", token, "default", "", nil, 400)
 	call(http.MethodGet, "/api/v1/timeline?from=2000-01-01T00:00:00Z&to=2026-01-01T00:00:00Z", token, "default", "", nil, 400)
 
