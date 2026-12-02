@@ -7,7 +7,7 @@ import { DataTable, type DataColumn } from '../components/DataTable'
 import { Coverage, paramsObject, RecordInspector, ResourceInspector } from '../components/inspectors'
 import { KnowledgeField, ScopeFields } from '../components/selection'
 import { TimelineChart } from '../components/TimelineChart'
-import { TopologyGraph } from '../components/TopologyGraph'
+import { nodeReference, TopologyGraph } from '../components/TopologyGraph'
 import { Badge, Empty, Heading, PanelTitle, QueryFeedback, UTCInput } from '../components/ui'
 import { defaultTimes, formatClock, formatTime } from '../time'
 import type { EvidenceRecord, Graph, Selection, Snapshot } from '../types'
@@ -48,7 +48,7 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
     { enabled: !auditOnly && Boolean(currentResource && snapshotQuery.data) })
   const record = records.find(item => item.id === current)
   const state = snapshotQuery.data
-  const resourceState = resource.data ?? state?.resources?.find(item => item.id === currentResource)
+  const resourceState = resource.data ?? state?.resources?.find(item => item.id === currentResource) ?? nodeReference(graph.data, currentResource)
 
   function inspect(record: EvidenceRecord, changeTime = false) {
     setCurrent(record.id)

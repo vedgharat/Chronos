@@ -66,6 +66,7 @@ export function ComparePage() {
     mutationFn: (request: ComparisonRequest) => api.call<Comparison>('/comparisons', requestJSON(request)),
   })
   const result = comparison.data
+  const submitted = comparison.variables
   return <>
     <Heading title="Compare states" description="Trace configuration, topology, and evidence changes across two historical views." />
     <form className="panel compare-form" onSubmit={event => { event.preventDefault(); comparison.mutate({ before, after }) }}>
@@ -88,7 +89,9 @@ export function ComparePage() {
     {result && <section className="panel content-panel">
       <PanelTitle title="Comparison results" detail={`${result.changes.length} resource differences · ${formatTime(result.before.at)} → ${formatTime(result.after.at)}`}
         action={workspace.role !== 'analyst' && <Link className="button button--small" to={'/investigations' + parameters({
-          at: result.after.at, revision: result.after.revision, before: result.before.at, beforeRevision: result.before.revision,
+          at: result.after.at, revision: result.after.revision, ...submitted?.after.scope,
+          before: result.before.at, beforeRevision: result.before.revision,
+          beforeAccount: submitted?.before.scope?.account, beforeRegion: submitted?.before.scope?.region, beforeType: submitted?.before.scope?.type,
         })}><FolderPlus size={15} /> Save to investigation</Link>} />
       <div className="actions comparison-status"><Badge value={`Revision ${result.before.revision} → ${result.after.revision}`} tone="purple" />
         {result.knowledgeChanged && <Badge value="Knowledge changed" tone="warn" />}

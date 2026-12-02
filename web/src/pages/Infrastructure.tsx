@@ -6,7 +6,7 @@ import { useWorkbench } from '../context'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { ResourceInspector } from '../components/inspectors'
 import { KnowledgeField, ScopeFields } from '../components/selection'
-import { TopologyGraph } from '../components/TopologyGraph'
+import { nodeReference, TopologyGraph } from '../components/TopologyGraph'
 import { Badge, Heading, PanelTitle, QueryFeedback, UTCInput } from '../components/ui'
 import { defaultTimes, formatTime } from '../time'
 import type { Graph, ResourceState, Selection, Snapshot } from '../types'
@@ -42,7 +42,7 @@ export function InfrastructurePage() {
     const term = search.trim().toLowerCase()
     return !term || [item.key.id, item.key.type, item.name ?? ''].some(value => value.toLowerCase().includes(term))
   }), [active, search])
-  const inspected = detail.data ?? active?.resources?.find(item => item.id === selected)
+  const inspected = detail.data ?? active?.resources?.find(item => item.id === selected) ?? nodeReference(graph.data, selected)
   const columns: DataColumn<ResourceState>[] = [
     { id: 'resource', header: 'Resource', cell: ({ row }) => row.original.id
       ? <button className="text-button" onClick={() => setSelected(row.original.id!)}>{row.original.name || row.original.key.id}</button>

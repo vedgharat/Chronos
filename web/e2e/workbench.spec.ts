@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const cli = process.env.CHRONOS_CLI_PATH ?? resolve('..', 'bin', 'chronos')
-const trustKey = process.env.CHRONOS_PUBLIC_KEY_PATH ?? resolve('..', '.local', 'demo-data', 'trusted-public.pem')
+const trustKey = process.env.CHRONOS_PUBLIC_KEY_PATH ?? resolve('..', '.local', 'native', 'demo', 'data', 'trusted-public.pem')
 
 async function openDemo(page: Page) {
   await page.goto('/')
@@ -34,6 +34,7 @@ test('historical navigation, comparison, original evidence and offline signed ex
   await expect(page.getByRole('heading', { name: 'Comparison results' })).toBeVisible()
   await expect(page.getByText('chronos-synthetic-evidence', { exact: true })).toBeVisible()
   await expect(page.getByText('Finding changes', { exact: true }).first()).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('comparison.png'), fullPage: false })
   await nav.getByRole('link', { name: 'Timeline', exact: true }).click()
   const timeline = page.getByRole('table', { name: 'Historical activity records' })
   const audit = timeline.getByRole('button', { name: 'PutBucketPublicAccessBlock', exact: true }).first()
@@ -96,4 +97,20 @@ test('authentication and malformed demo uploads report real API errors', async (
   })
   await page.getByRole('button', { name: 'Queue import' }).click()
   await expect(page.getByRole('alert')).toContainText(/bundled synthetic evidence/i)
+})
+
+test('light theme and mobile keyboard navigation keep the workbench reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openDemo(page)
+  const navigation = page.getByRole('navigation', { name: 'Workbench navigation' })
+  await expect(navigation).toBeHidden()
+  await page.getByRole('button', { name: 'Use light theme' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const menu = page.getByRole('button', { name: 'Open menu' })
+  await menu.focus()
+  await page.keyboard.press('Enter')
+  await expect(navigation).toBeVisible()
+  await navigation.getByRole('link', { name: 'Investigations' }).click()
+  await expect(page.getByRole('heading', { name: 'Investigations', exact: true })).toBeVisible()
+  await expect(navigation).toBeHidden()
 })

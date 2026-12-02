@@ -36,13 +36,15 @@ function createDraft(demo: boolean, query: URLSearchParams): Draft {
   const revision = requestedRevision(query.get('revision'))
   const before = requestedTime(query.get('before'))
   const selectedFinding = query.get('finding')
+  const scope = { account: query.get('account') || undefined, region: query.get('region') || undefined, type: query.get('type') || undefined }
+  const beforeScope = { account: query.get('beforeAccount') || undefined, region: query.get('beforeRegion') || undefined, type: query.get('beforeType') || undefined }
   return {
     title: '', description: '', status: 'open',
     selection: { at, revision, knownAt: revision === undefined ? requestedTime(query.get('knownAt')) : undefined,
-      scope: { account: query.get('account') || undefined, region: query.get('region') || undefined, type: query.get('type') || undefined } },
+      scope },
     resourceIds: selectedIdentifier(query, 'resource'), artifactIds: selectedIdentifier(query, 'artifact'),
     recordIds: selectedIdentifier(query, 'record'), findingIds: selectedFinding ? [selectedFinding] : [], notes: [],
-    comparisons: before ? [{ before: { at: before, revision: requestedRevision(query.get('beforeRevision')) }, after: { at, revision } }] : [],
+    comparisons: before ? [{ before: { at: before, revision: requestedRevision(query.get('beforeRevision')), scope: beforeScope }, after: { at, revision, scope } }] : [],
   }
 }
 
@@ -91,7 +93,7 @@ function CaseEditor({ initial, id, version }: { initial: Draft; id?: string; ver
     onSuccess: next => {
       client.setQueryData(['workspace', workspace.id, '/investigations/' + next.id], next)
       void client.invalidateQueries({ queryKey: ['workspace', workspace.id] })
-      void navigate('/investigations/' + next.id)
+      void navigate('/investigations/' + next.id, { replace: true })
     },
   })
   const targets = [
@@ -179,16 +181,17 @@ export function InvestigationsPage() {
   const query = usePaged<Investigation>(api, workspace.id, '/investigations?limit=75')
   const cases = items(query.data)
   const writer = workspace.role !== 'analyst'
+  const attach = writer && params.size ? '?' + params.toString() : ''
   return <>
     <Heading title="Investigations" description="Collect evidence, historical views and notes in versioned cases."
       actions={writer && <button className="button button--primary" onClick={() => setCreating(value => !value)}>
         <FilePlus size={16} />{creating ? 'Close new investigation' : 'New investigation'}</button>} />
     {creating && writer && <CaseEditor initial={createDraft(workspace.demo, params)} />}
     <section className="panel content-panel">
-      <PanelTitle title="Cases" />
+      <PanelTitle title="Cases" detail={attach ? 'Open an existing case to attach the selected context.' : undefined} />
       <QueryFeedback pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {query.data && !cases.length && <Empty>No investigations have been created.</Empty>}
-      <ul className="link-list">{cases.map(item => <li key={item.id}><Link to={'/investigations/' + item.id}>
+      <ul className="link-list">{cases.map(item => <li key={item.id}><Link to={'/investigations/' + item.id + attach}>
         <FolderOpen size={18} /><div><strong>{item.title}</strong><span>{formatTime(item.updatedAt)} · Version {item.version}</span></div>
         <Badge value={item.status} /></Link></li>)}</ul>
       {query.hasNextPage && <div className="panel-actions"><button className="button button--small"
@@ -232,14 +235,24 @@ function ExportPanel({ id }: { id: string }) {
 
 export function CaseDetail() {
   const { id = '' } = useParams()
+  const [params] = useSearchParams()
   const { api, workspace } = useWorkbench()
   const query = useEndpoint<Investigation>(api, workspace.id, '/investigations/' + id)
   const detail = query.data
+  let draft: Draft | undefined = detail
+  if (detail && params.size) {
+    draft = normalizedDraft(detail)
+    const selected = createDraft(workspace.demo, params)
+    for (const key of ['resourceIds', 'artifactIds', 'recordIds', 'findingIds'] as const)
+      draft[key] = [...new Set([...draft[key], ...selected[key]])]
+    const saved = new Set(draft.comparisons.map(item => JSON.stringify(item)))
+    draft.comparisons = [...draft.comparisons, ...selected.comparisons.filter(item => !saved.has(JSON.stringify(item)))]
+  }
   return <>
     <Heading title={detail?.title ?? 'Investigation'} description={detail ? `Opened ${formatTime(detail.createdAt)}` : undefined}
       actions={<Link to="/investigations" className="button">All investigations</Link>} />
     <QueryFeedback pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    {detail && workspace.role !== 'analyst' && <CaseEditor key={detail.version} initial={detail} id={id} version={detail.version} />}
+    {detail && draft && workspace.role !== 'analyst' && <CaseEditor key={detail.version + '?' + params.toString()} initial={draft} id={id} version={detail.version} />}
     {detail && workspace.role === 'analyst' && <section className="panel content-panel panel-pad">
       <PanelTitle title="Case details" action={<Badge value={detail.status} />} />
       <p>{detail.description || 'No description'}</p><p>Observation {formatTime(detail.selection.at)} · Revision {detail.selection.revision}</p>

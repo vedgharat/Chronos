@@ -19,9 +19,9 @@ export function PanelTitle({ title, detail, action }: { title: string; detail?: 
 }
 
 const toneByStatus: Record<string, string> = {
-  success: 'good', verified: 'good', pass: 'good', completed: 'good', present: 'good', recording: 'good', ready: 'good',
+  success: 'good', succeeded: 'good', verified: 'good', pass: 'good', completed: 'good', present: 'good', recording: 'good', ready: 'good',
   fail: 'danger', failed: 'danger', rejected: 'danger', high: 'danger', conflicting: 'danger',
-  unknown: 'warn', last_known: 'warn', medium: 'warn', stopped: 'warn', gap: 'warn', unverified: 'warn', incomplete: 'warn',
+  unknown: 'warn', resource_not_recorded: 'warn', last_known: 'warn', medium: 'warn', stopped: 'warn', gap: 'warn', unverified: 'warn', incomplete: 'warn',
   configuration: 'warn', deletion: 'danger', audit: 'info', coverage: 'purple', observed: 'info',
 }
 export function label(value: string) {
@@ -48,8 +48,9 @@ export function JsonView({ value }: { value: unknown }) {
   return value === undefined ? <p className="muted">Unknown</p> : <pre className="json">{JSON.stringify(value, null, 2)}</pre>
 }
 export function EvidenceLinks({ evidence }: { evidence?: Ref[] | null }) {
-  return evidence?.length ? <ul className="evidence-links">{evidence.map((ref, i) =>
-    <li key={`${ref.artifactId}:${ref.locator}:${i}`}><Link to={'/evidence/' + encodeURIComponent(ref.artifactId)}>
+  const unique = [...new Map(evidence?.map(ref => [JSON.stringify([ref.artifactId, ref.locator]), ref])).values()]
+  return unique.length ? <ul className="evidence-links">{unique.map(ref =>
+    <li key={`${ref.artifactId}:${ref.locator}`}><Link to={'/evidence/' + encodeURIComponent(ref.artifactId)}>
       <Vault size={14} /><span>{ref.locator || ref.artifactId}</span><ArrowUpRight size={13} />
     </Link></li>,
   )}</ul> : <span className="muted">No eligible evidence</span>

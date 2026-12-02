@@ -1,7 +1,7 @@
 import cytoscape, { type Core, type ElementDefinition } from 'cytoscape'
 import { Focus, Minus, Plus, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Graph, GraphEdge, GraphNode } from '../types'
+import type { Graph, GraphNode, ResourceState } from '../types'
 import { Badge, Empty, EvidenceLinks } from './ui'
 import { formatTime } from '../time'
 import { useWorkbench } from '../context'
@@ -11,14 +11,14 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
   const element = useRef<HTMLDivElement>(null)
   const instance = useRef<Core>(null)
   const [search, setSearch] = useState('')
-  const [edge, setEdge] = useState<GraphEdge>()
+  const [edgeId, setEdgeId] = useState('')
   const onNode = useRef(onSelect)
   useEffect(() => { onNode.current = onSelect }, [onSelect])
   const matches = useMemo(() => graph.nodes.filter(node => {
     const term = search.trim().toLowerCase()
     return !term || [node.name, node.key.id, node.key.type].some(value => value.toLowerCase().includes(term))
   }), [graph.nodes, search])
-  const available = edge && graph.edges.some(item => item.id === edge.id)
+  const edge = graph.edges.find(item => item.id === edgeId)
   const nodes = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph.nodes])
 
   useEffect(() => {
@@ -39,9 +39,9 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
       minZoom: 0.1, maxZoom: 3.5, autoungrabify: false, boxSelectionEnabled: false,
       style: [
         { selector: 'node', style: {
-          label: 'data(label)', color: color('--text'), 'font-family': 'Geist Variable, sans-serif', 'font-size': 10,
+          label: 'data(label)', color: color('--text'), 'font-family': 'Geist Variable, sans-serif', 'font-size': 13,
           'background-color': color('--surface-raised'), 'border-color': color('--graph-node'), 'border-width': 2,
-          'text-margin-y': -8, 'text-valign': 'bottom', 'text-wrap': 'ellipsis', 'text-max-width': '100px', width: 29, height: 29,
+          'text-margin-y': 4, 'text-valign': 'bottom', 'text-wrap': 'ellipsis', 'text-max-width': '100px', width: 29, height: 29,
         } },
         { selector: 'node[status = "unknown"], node[status = "deleted"]', style: { 'border-style': 'dashed', 'border-color': color('--warn') } },
         { selector: 'node[provenance = "conflicting"]', style: { 'border-color': color('--danger') } },
@@ -54,7 +54,7 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
       ],
     })
     graphView.on('tap', 'node', event => onNode.current(event.target.id()))
-    graphView.on('tap', 'edge', event => setEdge(graph.edges.find(item => item.id === event.target.id())))
+    graphView.on('tap', 'edge', event => setEdgeId(event.target.id()))
     const observer = new ResizeObserver(() => { graphView.resize() })
     observer.observe(container)
     instance.current = graphView
@@ -92,11 +92,11 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
       onClick={() => onSelect(node.id)}>{node.name || node.key.id}</button>) : <span className="muted">No matching resources.</span>}</div>}
     {graph.edges.length > 0 && <details className="disclosure">
       <summary>Browse relationships</summary>
-      <div className="chip-list">{graph.edges.map(item => <button className="button button--small" key={item.id} onClick={() => setEdge(item)}>
+      <div className="chip-list">{graph.edges.map(item => <button className="button button--small" key={item.id} onClick={() => setEdgeId(item.id)}>
         {displayNode(nodes.get(item.source))} → {displayNode(nodes.get(item.target))}
       </button>)}</div>
     </details>}
-    {available && edge && <div className="relationship" aria-live="polite">
+    {edge && <div className="relationship" aria-live="polite">
       <Badge value={edge.provenance} /><h3>{edge.type}</h3>
       <p>{displayNode(nodes.get(edge.source))} → {displayNode(nodes.get(edge.target))}</p>
       <p className="muted">{formatTime(edge.from)} · Revision {edge.revision}</p>
@@ -107,3 +107,12 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
 }
 
 function displayNode(node?: GraphNode) { return node?.name || node?.key.id || 'Unknown' }
+
+export function nodeReference(graph?: Graph, id?: string): ResourceState | undefined {
+  const node = graph?.nodes.find(item => item.id === id && item.provenance === 'reference')
+  return node && {
+    id: node.id, key: node.key, name: node.name, status: node.status, provenance: node.provenance,
+    relationships: null, evidence: node.evidence,
+    unknown: ['A relationship refers to this resource. The selected evidence contains no eligible configuration capture for it.'],
+  }
+}
