@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,7 @@ func enrollmentTokenCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cmd.Println(strings.TrimSpace(string(data)))
-			return nil
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), strings.TrimSpace(string(data)))
+			return err
 		}}
 }

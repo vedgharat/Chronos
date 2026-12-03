@@ -11,14 +11,15 @@ ENV CGO_ENABLED=0 GOTELEMETRY=off
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN mkdir -m 0700 /data && chown 65532:65532 /data && \
+RUN install -d -m 0700 -o 65532 -g 65532 /runtime/data && \
     go build -trimpath -o /out/server ./cmd/server && \
     go build -trimpath -o /out/chronos ./cmd/chronos && \
     go build -trimpath -o /out/worker ./cmd/worker
 
 FROM scratch
 COPY --from=backend /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=backend --chown=65532:65532 /data /data
+# Copy the data directory as an entry so the runtime keeps its private mode.
+COPY --from=backend --chown=65532:65532 /runtime/ /
 COPY --from=backend /out/ /
 COPY --from=frontend /source/web/dist /web
 COPY LICENSE THIRD_PARTY_NOTICES.md /licenses/

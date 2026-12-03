@@ -36,7 +36,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-const testImage = "postgres:18.7-bookworm"
+const testImage = "postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35"
 
 func testDatabase(t testing.TB) *persistence.Store {
 	t.Helper()

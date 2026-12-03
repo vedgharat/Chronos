@@ -65,7 +65,11 @@ test-race:
 	$(GO) test -race $(GO_PACKAGES)
 
 test-integration:
-	@if test -n "$$CHRONOS_TEST_DATABASE_URL"; then $(GO) test -count=1 -v ./integration; 	else CHRONOS_TESTCONTAINERS=1 $(GO) test -count=1 -v ./integration; fi
+	@if test -n "$$CHRONOS_TEST_DATABASE_URL"; then $(GO) test -count=1 -v ./integration; \
+	else \
+	  $(DOCKER) image inspect "$(PG_IMAGE)" >/dev/null 2>&1 || $(DOCKER) pull "$(PG_IMAGE)" || exit $$?; \
+	  CHRONOS_TESTCONTAINERS=1 $(GO) test -count=1 -v ./integration; \
+	fi
 
 test-e2e:
 	$(NPM) --prefix web run e2e
@@ -95,3 +99,7 @@ verify: lint test test-race test-integration build test-e2e security
 
 container-check:
 	$(DOCKER) build -t chronos:local .
+	@set -e; container="$$($(DOCKER) create --mount type=volume,destination=/data chronos:local)"; \
+	trap '$(DOCKER) rm --volumes "$$container" >/dev/null' EXIT; \
+	$(DOCKER) cp "$$container:/data" - | tar -tvf - | \
+	  awk 'NR == 1 && $$1 == "drwx------" { private_data = 1 } END { if (!private_data) { print "container data directory must have mode 0700" > "/dev/stderr"; exit 1 } }'

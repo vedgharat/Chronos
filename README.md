@@ -103,7 +103,7 @@ make benchmark
 PATH="$PWD/.tools/trivy:$PATH" make security sbom
 ```
 
-For native integration tests, set `CHRONOS_TEST_DATABASE_URL` to a disposable PostgreSQL connection whose role can create test databases. Otherwise the integration target uses Testcontainers with your local Docker-compatible engine. The browser suite expects a running seeded demo. Install its Chromium locally with `cd web && npx playwright install chromium` and set `CHRONOS_BROWSER_URL` when using a custom port. The [verification report](docs/VERIFICATION.md) records executed checks and exact commands. The [technical report](docs/technical-report.md) explains the measured workloads and limitations.
+For native integration tests, set `CHRONOS_TEST_DATABASE_URL` to a disposable PostgreSQL connection whose role can create test databases. Otherwise the integration target uses Testcontainers with your local Docker-compatible engine. It fetches the pinned PostgreSQL image before starting tests if it is absent. The browser suite expects a running seeded demo. Install its Chromium locally with `cd web && npx playwright install chromium` and set `CHRONOS_BROWSER_URL` when using a custom port. The [verification report](docs/VERIFICATION.md) records executed checks and exact commands. The [technical report](docs/technical-report.md) explains the measured workloads and limitations.
 
 ## Cost and trust
 
