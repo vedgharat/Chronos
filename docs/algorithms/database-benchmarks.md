@@ -31,7 +31,7 @@ go test ./internal/temporal -run '^$' \
 
 The 10,000-observation full pipeline ran one 1.58 s iteration with the 250 ms benchmark target. The read measurements used 12 to 21 samples per operation. The late evidence measurements used 45 and 74 samples. The machine also ran development work. These measurements are exploratory and give no scaling trend between the two workload sizes.
 
-At 10,000 observations the measured Go allocations were approximately 298 MB per complete pipeline iteration, 198 MB per normalized publication, 40 MB per duplicate publication, 1.11 MB per point-in-time read and 6.14 MB per two-snapshot comparison. These are cumulative allocation counts and size metrics from `-benchmem`. Peak resident memory, evidence-vault size and operating-system page cache use remain unmeasured. PostgreSQL size is the database's allocated size delta, including indexes and multiple retained knowledge versions. A 1,000,000 observation database workload remains unmeasured.
+At 10,000 observations the measured Go allocations were approximately 298 MB per complete pipeline iteration, 198 MB per normalized publication, 40 MB per duplicate publication, 1.11 MB per point-in-time read and 6.14 MB per two-snapshot comparison. These are cumulative allocation counts and size metrics from `-benchmem`. PostgreSQL size is the database's allocated size delta, including indexes and multiple retained knowledge versions.
 
 ## 100,000-observation run
 
@@ -63,6 +63,16 @@ The large publication allocated 1.93 GB cumulatively during the measured iterati
 CHRONOS_BENCH_MILLION=1 go test ./integration -v -run '^$' \
   -bench '^BenchmarkPostgresMillion$' -benchtime=24x -benchmem -timeout=15m
 ```
+
+The initial run published 1,000,000 observations in 7 minutes 21 seconds, or 2,268 observations per second. The database grew by 3,346,587,648 bytes (3.12 GiB). The benchmark client's maximum resident set size was 83,410,944 bytes (79.55 MiB), measured with `/usr/bin/time -l` on the compiled test binary. PostgreSQL memory, filesystem cache, and raw evidence vault storage are outside that client measurement.
+
+| Operation | Mean | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| Current point selection | 317.91 ms | 111.14 ms | 197.00 ms |
+| Earlier knowledge selection | 128.22 ms | 117.89 ms | 175.01 ms |
+| Two-snapshot comparison | 433.34 ms | 235.83 ms | 536.87 ms |
+
+Each read operation used 24 samples. The initial run produced these publication and read measurements before a late-publication assertion was corrected to account for the explicitly unknown pre-capture state. The scale workload measures normalized publication and reads on one local database. Raw-file ingestion is measured separately above, and storage and latency can differ with repeated publications against the same identities.
 
 ## Query plans
 

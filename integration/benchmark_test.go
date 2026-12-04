@@ -178,6 +178,12 @@ func BenchmarkPostgresMillion(b *testing.B) {
 	b.Run("late_reprojection", func(b *testing.B) {
 		row := syntheticBatch(2, 2, 0)[1]
 		instant := at(8, 59)
+		key := row.Record.Resources[0]
+		pinnedSelection := domain.Selection{At: instant, Revision: &latest}
+		before := single(b, selected(b, store, ws, pinnedSelection, &key))
+		if before.Status != "unknown" {
+			b.Fatalf("expected an unknown state before any capture, got %s", before.Status)
+		}
 		counter := 0
 		timed(b, func() {
 			row.Record.ObservedAt = instant.Add(-time.Duration(counter) * time.Microsecond)
@@ -186,11 +192,12 @@ func BenchmarkPostgresMillion(b *testing.B) {
 			benchPublish(b, store, ws, row.Record.SourceID, []persistence.IntakeRow{row})
 			counter++
 		})
-		key := row.Record.Resources[0]
-		pinned := selected(b, store, ws, domain.Selection{At: instant, Revision: &latest}, &key)
-		updated := selected(b, store, ws, domain.Selection{At: instant}, &key)
-		if len(pinned.Resources) != 0 || len(updated.Resources) != 1 || updated.Revision != latest+int64(counter) {
-			b.Fatal("late publication did not preserve the pinned view and update the current view")
+		pinned := single(b, selected(b, store, ws, pinnedSelection, &key))
+		current := selected(b, store, ws, domain.Selection{At: instant}, &key)
+		updated := single(b, current)
+		if !equalState(before, pinned) || updated.Status != "present" || !updated.ObservedAt.Equal(instant) || current.Revision != latest+int64(counter) {
+			b.Fatalf("unexpected late publication state: pinned=%s current=%s observed=%s revision=%d",
+				pinned.Status, updated.Status, updated.ObservedAt, current.Revision)
 		}
 	})
 }

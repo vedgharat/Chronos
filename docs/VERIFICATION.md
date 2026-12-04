@@ -38,7 +38,7 @@ Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.1
 - The [recovery drill](security/deployment.md#backup-and-recovery) restored the database, vault, bundles, and signing material into fresh destinations. The restored case and revision 2 snapshot matched the source. All six original files and the retained signed bundle matched byte for byte. The CLI verified the restored bundle against the public key copied from the source independently of the bundle.
 - The refreshed [timeline](screenshots/timeline.png) and [comparison](screenshots/comparison.png) screenshots were captured from the automated Chromium run with bundled synthetic evidence.
 - Go's public vulnerability check and the npm advisory check reported zero vulnerabilities. Gitleaks reported no leaks. The Trivy filesystem run reported zero high/critical findings in the dependency, Dockerfile and secret scans it performed. Its runtime image scan reported zero high or critical findings across the three packaged Go binaries.
-- [1,000, 10,000 and 100,000 observation experiments, query plans and the replay comparison](algorithms/database-benchmarks.md) and [parser and vault microbenchmarks](algorithms/intake-measurements.md) report measured results and exact parameters.
+- [Experiments up to 1,000,000 observations, query plans, and the replay comparison](algorithms/database-benchmarks.md) and [parser and vault microbenchmarks](algorithms/intake-measurements.md) report measured results and exact parameters.
 
 ## Reproduce core checks
 
@@ -73,6 +73,6 @@ go test ./internal/integrity -run '^$' -fuzz '^FuzzVerifier$' -fuzztime=4s -para
 - The pinned GitHub Actions workflow completed on the Ubuntu runner for the [pre-beta baseline](https://github.com/vedgharat/Chronos/actions/runs/47014793206).
 - Network-backed AWS collection was exercised only at its mocked SDK boundary. Source-native CloudTrail digest validation, effective IAM authorization and internet reachability remain outside the implemented model.
 - Recorded security indicators use versioned rules at supported captures. Separate historical reevaluation uses the rule code shipped with the running release. Wall-clock knowledge uses a conservative post-commit availability timestamp. Pin the revision for an exact reproducible view.
-- PostgreSQL benchmarking uses synthetic local workloads. Peak RSS and a million-observation database run remain unmeasured.
+- The million-observation experiment measures normalized publication, paginated reads, and the benchmark client's peak RSS in a synthetic local workload. PostgreSQL peak RSS and raw upload throughput at that size remain unmeasured.
 
 [Architecture decisions](adr/0001-local-evidence-and-time.md) · [Threat boundaries and recovery](security/deployment.md) · [Technical report](technical-report.md)

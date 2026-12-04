@@ -163,7 +163,7 @@ func selected(t testing.TB, store *persistence.Store, ws string, sel domain.Sele
 	return result
 }
 
-func single(t *testing.T, result domain.Snapshot) domain.ResourceState {
+func single(t testing.TB, result domain.Snapshot) domain.ResourceState {
 	t.Helper()
 	if len(result.Resources) != 1 {
 		t.Fatalf("expected a single resource, got %d", len(result.Resources))
