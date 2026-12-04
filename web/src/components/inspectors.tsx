@@ -117,15 +117,17 @@ export function RecordInspector({ record, selection }: { record?: EvidenceRecord
 
 export function Coverage({ rows }: { rows: CoverageState[] }) {
   return <section className="panel">
-    <PanelTitle title="Evidence coverage" detail="Recording observations describe the available evidence." />
+    <PanelTitle title="Evidence coverage" detail="Recording status at the observation time." />
     {!rows.length ? <div className="notice"><CircleAlert size={16} />
       <div><strong>Coverage unknown</strong><p>No eligible recording observations. Gaps may exist in the available sources.</p></div></div> :
       <ul className="coverage-list">{rows.map((row, i) => <li key={i}>
-        <CalendarClock size={17} className="muted" /><div><strong>{row.resource?.id || [row.account || 'Unknown account', row.region || 'Unknown region'].join(' / ')}</strong>
+        <CalendarClock size={16} className="muted" aria-hidden="true" /><div>
+          <div className="coverage-item__top"><strong>{row.resource?.id || [row.account || 'Unknown account', row.region || 'Unknown region'].join(' / ')}</strong>
+            <Badge value={row.status} /></div>
           <p>{formatTime(row.observedAt)}{row.frequency ? ' · ' + row.frequency : ''}</p>
           {row.gapAt && <p className="warning-text">Gap from {formatTime(row.gapAt)}{row.gapUntil ? ' until ' + formatTime(row.gapUntil) : ''}</p>}
           <EvidenceLinks evidence={[row.evidence, ...(row.gapEvidence ?? [])]} />
-        </div><Badge value={row.status} />
+        </div>
       </li>)}</ul>}
   </section>
 }

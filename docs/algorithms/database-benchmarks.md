@@ -14,7 +14,7 @@ go test ./internal/temporal -run '^$' \
   -bench '^BenchmarkReferenceAndMaterialized$' -benchmem -benchtime=250ms
 ```
 
-The database benchmark accepts 1,000–100,000 observations. Each experiment used four initial publication batches, with 100 distinct resources at 1,000 observations and 400 at 10,000. Their capture times interleave within a 53-minute window. Publication applies staged normalized records. The full pipeline benchmark includes raw bytes, the vault, transactional enqueueing, worker scheduling, validation, normalization and publication. It observes completion with a 10 ms polling interval. Deduplication imports known records as a new artifact and preserves each occurrence. A late import changes a single identity with an earlier capture. Comparison retrieves two snapshots and computes their structured differences.
+`BenchmarkPostgres` accepts 1,000–100,000 observations. Each experiment used four initial publication batches, with 100 distinct resources at 1,000 observations and 400 at 10,000. Their capture times interleave within a 53-minute window. Publication applies staged normalized records. The full pipeline benchmark includes raw bytes, the vault, transactional enqueueing, worker scheduling, validation, normalization and publication. It observes completion with a 10 ms polling interval. Deduplication imports known records as a new artifact and preserves each occurrence. A late import changes a single identity with an earlier capture. Comparison retrieves two snapshots and computes their structured differences.
 
 ## PostgreSQL measurements
 
@@ -54,6 +54,15 @@ CHRONOS_BENCH_OBSERVATIONS=100000 go test ./integration -v -run '^$' \
 | Database growth after the initial four batches | 610,659,152 bytes |
 
 The large publication allocated 1.93 GB cumulatively during the measured iteration. Peak resident memory was unmeasured. The 100,000-record figures are individual samples and give no latency distribution. Other local work, including a browser check, ran during the experiment. The 1,000/10,000 section reports the repeated latency measurements.
+
+## 1,000,000-observation run
+
+`BenchmarkPostgresMillion` measures a single workspace with 4,000 resource identities in PostgreSQL. It publishes 40 batches of 25,000 normalized observations. Each batch adds a distinct group of 100 resource identities. Point selections and comparisons read pages of 100 identities. The late publication updates one existing identity and verifies that its pinned view still returns the previous result.
+
+```sh
+CHRONOS_BENCH_MILLION=1 go test ./integration -v -run '^$' \
+  -bench '^BenchmarkPostgresMillion$' -benchtime=24x -benchmem -timeout=15m
+```
 
 ## Query plans
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowRight, FolderPlus, GitCompareArrows } from 'lucide-react'
+import { ArrowRight, ChevronDown, FolderPlus, GitCompareArrows } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { parameters, requestJSON } from '../api'
 import { useWorkbench } from '../context'
@@ -23,10 +23,10 @@ function DifferenceRows({ changes }: { changes?: ChangedField[] }) {
 function ChangedResource({ change, initiallyOpen }: { change: ResourceChange; initiallyOpen: boolean }) {
   const [open, setOpen] = useState(initiallyOpen)
   return <details className="change" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary><div><strong>{change.after?.name || change.before?.name || change.key.id}</strong>
+    <summary><ChevronDown size={16} className="disclosure-chevron" aria-hidden="true" /><div><strong>{change.after?.name || change.before?.name || change.key.id}</strong>
       <span className="mono">{change.key.type} · {change.key.region}</span></div>
-      <Badge value={change.kind} tone={change.kind === 'removed' ? 'danger' : 'warn'} />
-      <Badge value={change.basis} /></summary>
+      <span className="row-status"><Badge value={change.kind} tone={change.kind === 'removed' ? 'danger' : 'info'} />
+        <Badge value={change.basis} /></span></summary>
     {open && <div className="change__body">
       <div className="compare-summary">
         <div><strong>Before</strong><div className="actions"><Badge value={change.before?.status ?? 'unknown'} />
@@ -80,17 +80,18 @@ export function ComparePage() {
   const changes = result?.changes.toSorted((left, right) => priority(right) - priority(left))
   return <>
     <Heading title="Compare states" description="Trace configuration, topology, and evidence changes across two historical views." />
-    <form className="panel compare-form" onSubmit={event => { event.preventDefault(); comparison.mutate({ before, after }) }}>
+    <form className="panel compare-form" aria-busy={comparison.isPending}
+      onSubmit={event => { event.preventDefault(); comparison.mutate({ before, after }) }}>
       <div className="comparison-inputs">
-        <fieldset><legend>Before</legend><UTCInput name="Before observation time (UTC)" value={before.at}
+        <fieldset><legend>Before</legend><UTCInput name="Before observation time (UTC)" caption="Observation time (UTC)" value={before.at}
           onChange={at => { if (at) setBefore({ ...before, at }) }} />
         <KnowledgeField value={before} onChange={setBefore} />
-        <div className="control-row"><ScopeFields value={before.scope} onChange={scope => setBefore({ ...before, scope })} includeType /></div>
+        <ScopeFields value={before.scope} onChange={scope => setBefore({ ...before, scope })} includeType />
         </fieldset>
-        <fieldset><legend>After</legend><UTCInput name="After observation time (UTC)" value={after.at}
+        <fieldset><legend>After</legend><UTCInput name="After observation time (UTC)" caption="Observation time (UTC)" value={after.at}
           onChange={at => { if (at) setAfter({ ...after, at }) }} />
         <KnowledgeField value={after} onChange={setAfter} />
-        <div className="control-row"><ScopeFields value={after.scope} onChange={scope => setAfter({ ...after, scope })} includeType /></div>
+        <ScopeFields value={after.scope} onChange={scope => setAfter({ ...after, scope })} includeType />
         </fieldset>
       </div>
       <div className="panel-actions"><button className="button button--primary" disabled={comparison.isPending}>
@@ -98,15 +99,19 @@ export function ComparePage() {
       <Failure error={comparison.error} />
     </form>
     {result && <section className="panel content-panel">
-      <PanelTitle title="Comparison results" detail={`${result.changes.length} resource differences · ${formatTime(result.before.at)} → ${formatTime(result.after.at)}`}
+      <PanelTitle title="Comparison results" detail={`${result.changes.length} ${result.changes.length === 1 ? 'resource difference' : 'resource differences'}`}
         action={workspace.role !== 'analyst' && <Link className="button button--small" to={'/investigations' + parameters({
           at: result.after.at, revision: result.after.revision, ...submitted?.after.scope,
           before: result.before.at, beforeRevision: result.before.revision,
           beforeAccount: submitted?.before.scope?.account, beforeRegion: submitted?.before.scope?.region, beforeType: submitted?.before.scope?.type,
         })}><FolderPlus size={15} /> Save to investigation</Link>} />
-      <div className="actions comparison-status"><Badge value={`Revision ${result.before.revision} → ${result.after.revision}`} tone="purple" />
+      <dl className="comparison-boundary">
+        <div><dt>Before</dt><dd><time dateTime={result.before.at}>{formatTime(result.before.at)}</time><span>Revision {result.before.revision}</span></dd></div>
+        <div><dt>After</dt><dd><time dateTime={result.after.at}>{formatTime(result.after.at)}</time><span>Revision {result.after.revision}</span></dd></div>
+      </dl>
+      {(result.knowledgeChanged || result.coverageChanged) && <div className="actions comparison-status">
         {result.knowledgeChanged && <Badge value="Knowledge changed" tone="warn" />}
-        {result.coverageChanged && <Badge value="Coverage changed" tone="warn" />}</div>
+        {result.coverageChanged && <Badge value="Coverage changed" tone="warn" />}</div>}
       {!result.changes.length && <Empty>No eligible differences between these views.</Empty>}
       {changes?.slice(0, visible).map((change, i) => <ChangedResource key={change.resourceId + result.before.revision + result.after.revision + result.before.at + result.after.at}
         change={change} initiallyOpen={i === 0} />)}

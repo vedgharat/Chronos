@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Database, GitBranch } from 'lucide-react'
+import { ChevronDown, SlidersHorizontal } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useEndpoint } from '../api'
 import { useWorkbench } from '../context'
 import { formatTime } from '../time'
@@ -9,14 +9,12 @@ import { UTCInput } from './ui'
 export function KnowledgeField({ value, onChange }: { value: Selection; onChange: (value: Selection) => void }) {
   const { api, workspace } = useWorkbench()
   const revisions = useEndpoint<Page<Revision>>(api, workspace.id, '/revisions?limit=100')
-  const [timeMode, setTimeMode] = useState(Boolean(value.knownAt))
   const listed = revisions.data?.items ?? []
-  const current = value.revision !== undefined ? String(value.revision) : timeMode ? 'time' : 'latest'
-  return <div className="control-row">
-    <label className="field"><span><GitBranch size={13} /> Knowledge</span>
+  const current = value.revision !== undefined ? String(value.revision) : value.knownAt ? 'time' : 'latest'
+  return <>
+    <label className="field"><span>Knowledge</span>
       <select aria-label="Knowledge revision" value={current} onChange={event => {
         const next = event.target.value
-        setTimeMode(next === 'time')
         onChange({ ...value, knownAt: next === 'time' ? value.knownAt ?? new Date().toISOString() : undefined,
           revision: next === 'latest' || next === 'time' ? undefined : Number(next) })
       }}>
@@ -28,9 +26,18 @@ export function KnowledgeField({ value, onChange }: { value: Selection; onChange
         {listed.map(item => <option key={item.revision} value={item.revision}>Revision {item.revision} · {formatTime(item.ingestedAt)}</option>)}
       </select>
     </label>
-    {timeMode && <UTCInput name="Known by (UTC)" value={value.knownAt}
+    {current === 'time' && <UTCInput name="Known by (UTC)" value={value.knownAt}
       onChange={knownAt => { if (knownAt) onChange({ ...value, revision: undefined, knownAt }) }} />}
-  </div>
+  </>
+}
+
+export function FilterDisclosure({ title = 'Filters', detail, children }: { title?: string; detail?: ReactNode; children: ReactNode }) {
+  return <details className="filters">
+    <summary><SlidersHorizontal size={16} aria-hidden="true" /><strong>{title}</strong>
+      {detail && <span>{detail}</span>}<ChevronDown size={15} aria-hidden="true" className="disclosure-chevron" />
+    </summary>
+    <div className="filters__body">{children}</div>
+  </details>
 }
 
 export function ScopeFields({ value, onChange, includeType }: {
@@ -45,7 +52,7 @@ export function ScopeFields({ value, onChange, includeType }: {
     return [...new Set(active ? [...values, active] : values)].map(choice => <option key={choice}>{choice}</option>)
   }
   return <>
-    <label className="field"><span><Database size={13} /> Account</span>
+    <label className="field"><span>Account</span>
       <select value={value?.account ?? ''} onChange={event => onChange({ ...value, account: event.target.value || undefined, region: undefined })}>
         <option value="">All accounts</option>{choices(accountChoices, value?.account)}
       </select></label>

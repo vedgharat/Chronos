@@ -8,6 +8,7 @@ Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.1
 | --- | --- |
 | Fresh build and local startup | Native Go and Vite production builds, private PostgreSQL startup, a fresh-copy build with cached dependencies and network disabled, and the documented native demo seed |
 | Containers | Runtime image build, private `/data` volume check, ten Testcontainers tests and a Compose startup, enrollment, import and reconstruction smoke test |
+| Non-demo workflow and recovery | Administrator enrollment, six fixture imports, analyst read restrictions, an investigator's signed export, and a restore to a fresh PostgreSQL database and vault |
 | Migrations | Fresh database migration as a non-superuser owner, scoped coverage upgrade and previous-knowledge retention exercised against PostgreSQL |
 | CloudTrail and AWS Config ingestion | Real parser and worker tests, API imports and six embedded demo artifacts |
 | Exact bytes and duplicate provenance | Vault tests, API byte-for-byte original download and PostgreSQL occurrence rows for repeated evidence |
@@ -33,6 +34,9 @@ Chronos 0.1.0 was exercised on Apple M4 with macOS 26.5, Go 1.27.4, Node.js 26.1
 - The Go fuzz runs completed 304,181 intake cases, 307,626 temporal cases, 95,864 manifest cases and 268,225 archive verification cases in the recorded short runs.
 - The CLI seed imported six artifacts. At 10:15 UTC, revision 2 used the 09:00 capture and revision 6 used the late 10:00 capture. The CLI verified six signed entries totaling 97,029 bytes in a separate case export. The Playwright flow selected earlier and later states, inspected original evidence, queued a signed export, verified the bundle locally and rejected a modified copy. The flow also checked that the browser made no cross-origin requests.
 - The Compose stack started with fresh volumes and a non-superuser PostgreSQL role. It served the workbench, rejected unauthenticated evidence access, enrolled a local administrator through the CLI, imported 15 synthetic records, and returned 11 resource identities at revision 1. The disposable stack was removed after verification.
+- The beta workbench was exercised in a separate non-demo workspace with all six bundled CloudTrail and AWS Config fixtures. All six downloaded originals matched the source files byte for byte. An analyst could read historical state and received a denial when requesting original evidence. An investigator followed a CloudTrail source record in Chromium, created and annotated a case, and exported a bundle with seven signed entries.
+- The [recovery drill](security/deployment.md#backup-and-recovery) restored the database, vault, bundles, and signing material into fresh destinations. The restored case and revision 2 snapshot matched the source. All six original files and the retained signed bundle matched byte for byte. The CLI verified the restored bundle against the public key copied from the source independently of the bundle.
+- The refreshed [timeline](screenshots/timeline.png) and [comparison](screenshots/comparison.png) screenshots were captured from the automated Chromium run with bundled synthetic evidence.
 - Go's public vulnerability check and the npm advisory check reported zero vulnerabilities. Gitleaks reported no leaks. The Trivy filesystem run reported zero high/critical findings in the dependency, Dockerfile and secret scans it performed. Its runtime image scan reported zero high or critical findings across the three packaged Go binaries.
 - [1,000, 10,000 and 100,000 observation experiments, query plans and the replay comparison](algorithms/database-benchmarks.md) and [parser and vault microbenchmarks](algorithms/intake-measurements.md) report measured results and exact parameters.
 
@@ -66,7 +70,7 @@ go test ./internal/integrity -run '^$' -fuzz '^FuzzVerifier$' -fuzztime=4s -para
 ## Boundaries and remaining checks
 
 - The Compose runtime was verified on Linux arm64. Linux amd64 binaries were cross-compiled.
-- GitHub Actions is configured for standard public runners with pinned actions and no publishing step. Hosted execution remains unverified in this delivery.
+- The pinned GitHub Actions workflow completed on the Ubuntu runner for the [pre-beta baseline](https://github.com/vedgharat/Chronos/actions/runs/47014793206).
 - Network-backed AWS collection was exercised only at its mocked SDK boundary. Source-native CloudTrail digest validation, effective IAM authorization and internet reachability remain outside the implemented model.
 - Recorded security indicators use versioned rules at supported captures. Separate historical reevaluation uses the rule code shipped with the running release. Wall-clock knowledge uses a conservative post-commit availability timestamp. Pin the revision for an exact reproducible view.
 - PostgreSQL benchmarking uses synthetic local workloads. Peak RSS and a million-observation database run remain unmeasured.

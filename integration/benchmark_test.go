@@ -116,6 +116,85 @@ func BenchmarkPostgres(b *testing.B) {
 	}
 }
 
+func BenchmarkPostgresMillion(b *testing.B) {
+	if os.Getenv("CHRONOS_BENCH_MILLION") != "1" {
+		b.Skip("set CHRONOS_BENCH_MILLION=1 to run the million-observation workload")
+	}
+	const (
+		ws                = "scale"
+		batches           = 40
+		batchSize         = 25000
+		resourcesPerBatch = 100
+		pageSize          = 100
+	)
+	store := testDatabase(b)
+	ctx := context.Background()
+	workspace(b, store, ws)
+	before := databaseBytes(b, store)
+	start := time.Now()
+	for batch := range batches {
+		rows := syntheticBatch(batchSize, resourcesPerBatch, batch*resourcesPerBatch)
+		benchPublish(b, store, ws, fmt.Sprintf("batch-%d", batch), rows)
+	}
+	loadTime := time.Since(start)
+	var observations, resources int
+	require(b, store.Pool.QueryRow(ctx, `SELECT count(*) FROM evidence_records WHERE workspace=$1`, ws).Scan(&observations))
+	require(b, store.Pool.QueryRow(ctx, `SELECT count(*) FROM resource_identities WHERE workspace=$1`, ws).Scan(&resources))
+	if observations != batches*batchSize || resources != batches*resourcesPerBatch {
+		b.Fatalf("unexpected workload size: %d observations across %d resources", observations, resources)
+	}
+	b.Logf("loaded %d observations across %d resources in %s (%.0f observations/s), database grew by %d bytes",
+		observations, resources, loadTime, float64(observations)/loadTime.Seconds(), databaseBytes(b, store)-before)
+
+	earlier := int64(batches / 2)
+	latest := int64(batches)
+	var cutoff time.Time
+	require(b, store.Pool.QueryRow(ctx, `SELECT known_by FROM knowledge_revisions WHERE workspace=$1 AND revision=$2`, ws, earlier).Scan(&cutoff))
+	snapshot := func(b *testing.B, selection domain.Selection, revision int64) domain.Snapshot {
+		b.Helper()
+		result, err := store.Snapshot(ctx, ws, selection, "", "", pageSize)
+		require(b, err)
+		if result.Revision != revision || len(result.Resources) != pageSize {
+			b.Fatalf("expected revision %d and %d resources, got revision %d and %d resources",
+				revision, pageSize, result.Revision, len(result.Resources))
+		}
+		return result
+	}
+	b.Run("point_in_time", func(b *testing.B) {
+		timed(b, func() { snapshot(b, domain.Selection{At: at(9, 20)}, latest) })
+	})
+	b.Run("knowledge_time", func(b *testing.B) {
+		timed(b, func() { snapshot(b, domain.Selection{At: at(9, 20), KnownAt: &cutoff}, earlier) })
+	})
+	b.Run("compare_states", func(b *testing.B) {
+		timed(b, func() {
+			first := snapshot(b, domain.Selection{At: at(9, 0), Revision: &latest}, latest)
+			second := snapshot(b, domain.Selection{At: at(9, 50), Revision: &latest}, latest)
+			if len(analysis.Compare(first, second).Changes) == 0 {
+				b.Fatal("benchmark generated no differences")
+			}
+		})
+	})
+	b.Run("late_reprojection", func(b *testing.B) {
+		row := syntheticBatch(2, 2, 0)[1]
+		instant := at(8, 59)
+		counter := 0
+		timed(b, func() {
+			row.Record.ObservedAt = instant.Add(-time.Duration(counter) * time.Microsecond)
+			row.Record.SourceID = fmt.Sprintf("late-scale-%d", counter)
+			row.Record.Fingerprint = row.Record.SourceID
+			benchPublish(b, store, ws, row.Record.SourceID, []persistence.IntakeRow{row})
+			counter++
+		})
+		key := row.Record.Resources[0]
+		pinned := selected(b, store, ws, domain.Selection{At: instant, Revision: &latest}, &key)
+		updated := selected(b, store, ws, domain.Selection{At: instant}, &key)
+		if len(pinned.Resources) != 0 || len(updated.Resources) != 1 || updated.Revision != latest+int64(counter) {
+			b.Fatal("late publication did not preserve the pinned view and update the current view")
+		}
+	})
+}
+
 func benchmarkEvidencePipeline(b *testing.B, store *persistence.Store, rows []persistence.IntakeRow) {
 	b.Helper()
 	ctx := context.Background()

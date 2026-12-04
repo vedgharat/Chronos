@@ -402,9 +402,13 @@ func equalState(a, b domain.ResourceState) bool {
 }
 
 func newSynthetic(count, resources int) []persistence.IntakeRow {
+	return syntheticBatch(count, resources, 0)
+}
+
+func syntheticBatch(count, resources, firstResource int) []persistence.IntakeRow {
 	r := make([]persistence.IntakeRow, 0, count)
 	for i := range count {
-		key := awsKey("AWS::EC2::VPC", fmt.Sprintf("vpc-%017x", i%resources))
+		key := awsKey("AWS::EC2::VPC", fmt.Sprintf("vpc-%017x", firstResource+i%resources))
 		point := (i / resources * 17) % 53
 		sourceID := fmt.Sprintf("%s/%d", key.ID, i/resources)
 		raw := json.RawMessage(fmt.Sprintf(`{"state":"available","enableDnsHostnames":%t,"value":%d}`, i%2 == 0, i%31))
