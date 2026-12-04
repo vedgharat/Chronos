@@ -50,6 +50,15 @@ make native
 
 Open <http://127.0.0.1:8080> to enroll the initial administrator. Read the generated token from `.local/native/local/data/enrollment.token` on the host. Use a different `CHRONOS_PORT` to run the demo and local workspace simultaneously.
 
+You can exercise the bundled investigation in a regular workspace using the synthetic CloudTrail and AWS Config files. Sign in with the CLI, then import the fixtures.
+
+```sh
+bin/chronos --session-file .local/native/local/session auth login --name YOUR_USERNAME
+bin/chronos --session-file .local/native/local/session ingest --directory fixtures
+```
+
+Use the observation times and knowledge revisions in the [scenario guide](docs/architecture/demo-evidence.md) to trace the configuration change and its supporting records.
+
 A Compose-compatible alternative uses PostgreSQL 18.7 and a non-root Chronos image. The app publishes a loopback port. PostgreSQL uses the isolated container network. `DOCKER=podman make dev` can use a compatible Compose provider.
 
 ```sh

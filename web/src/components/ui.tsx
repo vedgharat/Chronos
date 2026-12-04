@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowUpRight, CircleDashed, LoaderCircle, Vault } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, CircleCheck, Inbox, LoaderCircle, Vault } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { formatEvidenceJSON } from '../evidence-json'
@@ -23,25 +23,30 @@ const toneByStatus: Record<string, string> = {
   success: 'good', succeeded: 'good', verified: 'good', pass: 'good', completed: 'good', present: 'good', recording: 'good', ready: 'good',
   fail: 'danger', failed: 'danger', rejected: 'danger', high: 'danger', conflicting: 'danger',
   unknown: 'warn', resource_not_recorded: 'warn', last_known: 'warn', medium: 'warn', stopped: 'warn', gap: 'warn', unverified: 'warn', incomplete: 'warn',
-  configuration: 'warn', deletion: 'danger', audit: 'info', coverage: 'purple', observed: 'info',
+  configuration: 'info', deletion: 'danger', audit: 'audit', coverage: 'purple', observed: 'info',
 }
 export function label(value: string) {
   return value.replaceAll('_', ' ').replace(/^./, char => char.toUpperCase())
 }
 export function Badge({ value, tone }: { value: string; tone?: string }) {
-  return <span className={`badge badge--${tone || toneByStatus[value.toLowerCase()] || 'neutral'}`}><span />{label(value)}</span>
+  return <span className={`badge badge--${tone || toneByStatus[value.toLowerCase()] || 'neutral'}`}>
+    <span aria-hidden="true" />{label(value)}
+  </span>
 }
 
 export function Loading({ text = 'Loading…' }: { text?: string }) {
-  return <div className="message" role="status"><LoaderCircle size={17} className="spin" />{text}</div>
+  return <div className="message message--loading" role="status"><LoaderCircle size={16} className="spin" aria-hidden="true" />{text}</div>
 }
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="message muted"><CircleDashed size={17} />{children}</div>
+  return <div className="message message--empty"><Inbox size={18} aria-hidden="true" /><div>{children}</div></div>
+}
+export function Success({ children }: { children: ReactNode }) {
+  return <div className="message message--success" role="status"><CircleCheck size={16} aria-hidden="true" /><span>{children}</span></div>
 }
 export function Failure({ error, retry }: { error: unknown; retry?: () => void }) {
   if (!error) return null
   return <div className="message message--error" role="alert">
-    <AlertCircle size={17} /><span>{error instanceof Error ? error.message : 'The request failed.'}</span>
+    <AlertCircle size={16} aria-hidden="true" /><span>{error instanceof Error ? error.message : 'The request failed.'}</span>
     {retry && <button className="button button--small" type="button" onClick={retry}>Retry</button>}
   </div>
 }
@@ -52,17 +57,27 @@ export function EvidenceLinks({ evidence }: { evidence?: Ref[] | null }) {
   const unique = [...new Map(evidence?.map(ref => [JSON.stringify([ref.artifactId, ref.locator]), ref])).values()]
   return unique.length ? <ul className="evidence-links">{unique.map(ref =>
     <li key={`${ref.artifactId}:${ref.locator}`}><Link to={'/evidence/' + encodeURIComponent(ref.artifactId)}>
-      <Vault size={14} /><span>{ref.locator || ref.artifactId}</span><ArrowUpRight size={13} />
+      <Vault size={14} aria-hidden="true" /><span>{ref.locator || ref.artifactId}</span><ArrowUpRight size={13} aria-hidden="true" />
     </Link></li>,
   )}</ul> : <span className="muted">No eligible evidence</span>
 }
 
-export function UTCInput({ name, value, onChange }: { name: string; value?: string; onChange: (value?: string) => void }) {
-  return <label className="field"><span>{name}</span><input aria-label={name} type="datetime-local" step="1"
+export function UTCInput({ name, caption = name, value, onChange }: {
+  name: string; caption?: string; value?: string; onChange: (value?: string) => void
+}) {
+  return <label className="field"><span>{caption}</span><input aria-label={name} type="datetime-local" step="1"
     value={value ? toUtcInput(value) : ''} onChange={event => onChange(fromUtcInput(event.currentTarget.value))} /></label>
 }
-export function QueryFeedback({ pending, error, retry }: { pending: boolean; error: unknown; retry?: () => void }) {
-  return pending ? <Loading /> : <Failure error={error} retry={retry} />
+export function QueryFeedback({ pending, error, retry, text }: { pending: boolean; error: unknown; retry?: () => void; text?: string }) {
+  return pending ? <Loading text={text} /> : <Failure error={error} retry={retry} />
+}
+
+export function revealInspector(element: HTMLElement | null) {
+  if (!element) return
+  const bounds = element.getBoundingClientRect()
+  if (bounds.top >= 64 && bounds.top < window.innerHeight - 140) return
+  element.focus({ preventScroll: true })
+  element.scrollIntoView({ block: 'start' })
 }
 export function humanBytes(bytes: number) {
   const units = ['B', 'KiB', 'MiB', 'GiB']

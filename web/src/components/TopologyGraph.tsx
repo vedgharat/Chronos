@@ -66,7 +66,7 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
     if (!current) return
     const found = new Set(matches.map(item => item.id))
     current.nodes().forEach(node => { node.toggleClass('unmatched', !found.has(node.id())) })
-  }, [matches])
+  }, [matches, theme])
 
   function zoomBy(factor: number) {
     const current = instance.current
@@ -77,7 +77,7 @@ export function TopologyGraph({ graph, onSelect }: { graph: Graph; onSelect: (id
   if (!graph.nodes.length) return <Empty>No topology is supported at this selection.</Empty>
   return <div className="graph-section">
     <div className="graph-tools">
-      <label className="searchbox"><Search size={15} /><input aria-label="Search graph nodes" placeholder="Find a resource" value={search}
+      <label className="searchbox"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search graph nodes" placeholder="Find a resource" value={search}
         onChange={event => setSearch(event.currentTarget.value)} /></label>
       <div className="actions">
         <button className="icon-button" aria-label="Zoom out graph" title="Zoom out graph" onClick={() => zoomBy(0.75)}><Minus size={15} /></button>

@@ -1,12 +1,12 @@
-import { Activity, ArrowRight, Database, FolderOpen, GitBranch, Network, ShieldCheck, Vault } from 'lucide-react'
-import { useState } from 'react'
+import { Activity, ArrowRight, ChevronRight, Clock3, FileText, FlaskConical, ShieldCheck } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { items, parameters, requestJSON, selectionParams, useEndpoint, usePaged } from '../api'
 import { useWorkbench } from '../context'
 import { Coverage, paramsObject } from '../components/inspectors'
-import { KnowledgeField, ScopeFields } from '../components/selection'
-import { Badge, Empty, EvidenceLinks, Failure, Heading, PanelTitle, QueryFeedback, UTCInput, label } from '../components/ui'
+import { FilterDisclosure, KnowledgeField, ScopeFields } from '../components/selection'
+import { Badge, Empty, EvidenceLinks, Failure, Heading, PanelTitle, QueryFeedback, Success, UTCInput, label, revealInspector } from '../components/ui'
 import { defaultTimes, formatTime } from '../time'
 import type { Artifact, CoverageState, Finding, Selection } from '../types'
 
@@ -28,34 +28,65 @@ export function OverviewPage() {
   const [selection] = useState<Selection>(() => ({ at: defaultTimes(workspace.demo).at }))
   const query = useEndpoint<Overview>(api, workspace.id, '/overview' + selectionParams(selection))
   const snapshot = query.data
-  const cards = [
-    { label: 'Recorded accounts', number: snapshot?.accounts, caption: 'Observed account identities', icon: Database, to: '/settings' },
-    { label: 'Reconstructed resources', number: snapshot?.resources, caption: snapshot ? `Revision ${snapshot.revision}` : 'Selected observation', icon: Network, to: '/infrastructure' },
-    { label: 'Failing rule evaluations', number: snapshot?.findings, caption: snapshot ? `${snapshot.unknownFindings} unknown evaluations` : 'Historical configuration checks', icon: ShieldCheck, to: '/findings' },
-    { label: 'Original artifacts', number: snapshot?.artifacts, caption: snapshot ? `${snapshot.verified} integrity verified` : 'Content-addressed evidence', icon: Vault, to: '/evidence' },
-    { label: 'Open investigations', number: snapshot?.activeInvestigations, caption: 'Workspace cases', icon: FolderOpen, to: '/investigations' },
-    { label: 'Knowledge revision', number: snapshot?.revision, caption: formatTime(selection.at), icon: GitBranch, to: '/timeline' },
+  const metrics = [
+    { title: 'Reconstructed resources', count: snapshot?.resources, to: '/infrastructure' },
+    { title: 'Failing evaluations', count: snapshot?.findings, countTone: snapshot?.findings ? 'danger-text' : undefined,
+      detail: snapshot && `${snapshot.unknownFindings} unknown`, detailTone: snapshot?.unknownFindings ? 'warning-text' : undefined, to: '/findings' },
+    { title: 'Original artifacts', count: snapshot?.artifacts,
+      detail: snapshot && `${snapshot.verified} verified`, detailTone: snapshot?.verified ? 'good-text' : undefined, to: '/evidence' },
+    { title: 'Open investigations', count: snapshot?.activeInvestigations, to: '/investigations' },
   ]
   return <>
-    <Heading title="Overview" description="Recorded infrastructure, security findings, and evidence in this workspace."
-      actions={<Link className="button button--primary" to="/timeline"><Activity size={16} /> Open timeline <ArrowRight size={16} /></Link>} />
-    {workspace.demo && <div className="notice"><Activity size={17} /><div><strong>Synthetic investigation</strong>
-      <p>Review the 15 January 2026 configuration regression and compare earlier knowledge revisions as delayed evidence arrives.</p></div></div>}
-    <QueryFeedback pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    <div className="stats-grid">
-      {cards.map(({ label, number, caption, icon: Icon, to }) => <Link key={label} to={to} className="panel stat">
-        <div className="stat__head"><span>{label}</span><Icon size={18} /></div>
-        <strong>{number ?? '—'}</strong><span>{caption}</span>
-      </Link>)}
-    </div>
-    <div className="even-layout">
-      <section className="panel content-panel">
-        <PanelTitle title="Recent imports" action={<Link className="button button--small" to="/imports">All imports <ArrowRight size={14} /></Link>} />
-        {snapshot && !snapshot.recentImports?.length && <Empty>No evidence has been imported.</Empty>}
-        <ul className="link-list">{(snapshot?.recentImports ?? []).map(item => <li key={item.id}><Link to={'/evidence/' + item.id}>
-          <Vault size={16} /><div><strong>{item.locator}</strong><span>{formatTime(item.submittedAt)}</span></div><Badge value={item.status} /></Link></li>)}</ul>
+    <Heading title="Overview" description="Historical cloud state and supporting evidence."
+      actions={<Link className="button button--primary" to="/timeline">Open timeline <ArrowRight size={16} aria-hidden="true" /></Link>} />
+    <Failure error={query.error} retry={() => void query.refetch()} />
+    <div className="panel overview-summary">
+      <section className="observation-band" aria-label="Observation context" aria-busy={query.isPending}>
+        <div className="observation-cell observation-cell--time">
+          <Clock3 size={23} aria-hidden="true" />
+          <div><span>Observation time</span><time className="mono" dateTime={selection.at}>{formatTime(selection.at)}</time></div>
+        </div>
+        <Link to="/timeline" className="observation-cell">
+          <div><span>Knowledge revision</span><strong className="mono">{snapshot
+            ? `Revision ${snapshot.revision}` : query.isPending ? <span className="skeleton" /> : 'Unavailable'}</strong></div>
+          <ChevronRight size={15} aria-hidden="true" />
+        </Link>
+        <Link to="/settings" className="observation-cell">
+          <div><span>Recorded accounts</span><strong className="mono">{snapshot?.accounts ??
+            (query.isPending ? <span className="skeleton" /> : 'Unavailable')}</strong></div>
+          <ChevronRight size={15} aria-hidden="true" />
+        </Link>
       </section>
-      {snapshot && <Coverage rows={snapshot.coverage ?? []} />}
+      <section className="metrics-band" aria-label="Workspace metrics" aria-busy={query.isPending}>
+        {metrics.map(({ title, count, countTone, detail, detailTone, to }) => <Link to={to} key={title} className="metric">
+          <span className="metric__label">{title}</span>
+          <ChevronRight className="metric__indicator" size={15} aria-hidden="true" />
+          <strong className={countTone}>{count ?? (query.isPending ? <span className="skeleton" /> : '—')}</strong>
+          {detail && <span className={`metric__detail ${detailTone ?? ''}`}>{detail}</span>}
+        </Link>)}
+      </section>
+    </div>
+    <div className="split-layout overview-layout">
+      <section className="panel content-panel">
+        <PanelTitle title="Recent imports" action={<Link className="button button--small button--quiet" to="/imports">All imports <ArrowRight size={14} aria-hidden="true" /></Link>} />
+        <QueryFeedback pending={query.isPending} error={null} text="Loading workspace overview…" />
+        {snapshot && !snapshot.recentImports?.length && <Empty>No evidence has been imported yet.</Empty>}
+        {!!snapshot?.recentImports?.length && <div className="import-ledger">
+          <div className="import-ledger__header" aria-hidden="true"><span>File</span><span>Imported (UTC)</span><span>Status</span></div>
+          <ul>{snapshot.recentImports.map(item => <li key={item.id}>
+            <Link to={'/evidence/' + item.id}>
+              <span className="import-ledger__file" title={item.locator}><FileText size={16} aria-hidden="true" /><strong>{item.locator}</strong></span>
+              <time dateTime={item.submittedAt} className="mono">{formatTime(item.submittedAt)}</time>
+              <Badge value={item.status} />
+            </Link>
+          </li>)}</ul>
+        </div>}
+      </section>
+      <div className="stack">
+        {snapshot && <Coverage rows={snapshot.coverage ?? []} />}
+        {workspace.demo && <div className="notice notice--demo"><FlaskConical size={17} aria-hidden="true" /><div><strong>Synthetic investigation</strong>
+          <p>Review the 15 January 2026 configuration regression and compare earlier knowledge revisions as delayed evidence arrives.</p></div></div>}
+      </div>
     </div>
   </>
 }
@@ -65,33 +96,39 @@ export function FindingsPage() {
   const [selection, setSelection] = useState<Selection>(() => ({ at: defaultTimes(workspace.demo).at }))
   const [filter, setFilter] = useState('fail')
   const [active, setActive] = useState('')
+  const inspector = useRef<HTMLElement>(null)
   const findings = usePaged<Finding>(api, workspace.id, '/findings' + selectionParams(selection))
   const list = items(findings.data).filter(item => !filter || item.outcome === filter)
   const finding = list.find(item => item.id === active)
   const resolvedRevision = findings.data?.pages[0]?.revision
   return <>
     <Heading title="Findings" description="Inspect versioned security rule evaluations against historical configurations." />
-    <section className="panel selection-panel"><div className="control-row">
-      <UTCInput name="Observation time (UTC)" value={selection.at} onChange={at => { if (at) setSelection({ ...selection, at }) }} />
-      <KnowledgeField value={selection} onChange={setSelection} />
-      <ScopeFields value={selection.scope} onChange={scope => setSelection({ ...selection, scope })} />
-      <label className="field"><span>Rule outcome</span><select value={filter} onChange={event => setFilter(event.target.value)}>
-        <option value="">All outcomes</option><option value="fail">Fail</option><option value="unknown">Unknown</option>
-        <option value="pass">Pass</option><option value="not_applicable">Not applicable</option></select></label>
-    </div></section>
+    <section className="panel selection-panel" aria-label="Observation and filters">
+      <div className="selection-fields">
+        <UTCInput name="Observation time (UTC)" value={selection.at} onChange={at => { if (at) setSelection({ ...selection, at }) }} />
+        <KnowledgeField value={selection} onChange={setSelection} />
+        <label className="field"><span>Rule outcome</span><select value={filter} onChange={event => setFilter(event.target.value)}>
+          <option value="">All outcomes</option><option value="fail">Fail</option><option value="unknown">Unknown</option>
+          <option value="pass">Pass</option><option value="not_applicable">Not applicable</option></select></label>
+      </div>
+      <FilterDisclosure title="Scope" detail={[selection.scope?.account, selection.scope?.region].filter(Boolean).join(' · ') || 'All accounts and regions'}>
+        <div className="filter-fields"><ScopeFields value={selection.scope} onChange={scope => setSelection({ ...selection, scope })} /></div>
+      </FilterDisclosure>
+    </section>
     <div className="split-layout">
       <section className="panel content-panel">
         <PanelTitle title="Rule evaluations" detail={resolvedRevision === undefined ? 'Historical selection' : `Revision ${resolvedRevision}`} />
         <QueryFeedback pending={findings.isPending} error={findings.error} retry={() => void findings.refetch()} />
         {findings.data && !list.length && <Empty>No loaded evaluations match the outcome filter.</Empty>}
-        <ul className="link-list">{list.map(item => <li key={item.id}><button onClick={() => setActive(item.id)}>
-          <ShieldCheck size={17} /><div><strong>{item.name}</strong><span>{item.resource.id}</span></div>
-          <Badge value={item.severity} /><Badge value={item.outcome} />
+        <ul className="link-list">{list.map(item => <li key={item.id}><button type="button" aria-pressed={item.id === active}
+          onClick={() => { setActive(item.id); revealInspector(inspector.current) }}>
+          <ShieldCheck size={17} aria-hidden="true" /><div><strong>{item.name}</strong><span>{item.resource.id}</span></div>
+          <span className="row-status"><Badge value={item.severity} /><Badge value={item.outcome} /></span>
         </button></li>)}</ul>
         {findings.hasNextPage && <div className="panel-actions"><button className="button button--small"
           disabled={findings.isFetchingNextPage} onClick={() => void findings.fetchNextPage()}>Load more evaluations</button></div>}
       </section>
-      <section className="panel content-panel">
+      <section className="panel content-panel inspector-panel" ref={inspector} tabIndex={-1} aria-label="Finding details">
         <PanelTitle title="Finding details" />
         {finding ? <div className="inspector"><h3>{finding.name}</h3><div className="actions">
           <Badge value={finding.outcome} /><Badge value={finding.severity} /><Badge value={finding.provenance} />
@@ -124,7 +161,7 @@ export function SettingsPage() {
   })
   return <>
     <Heading title="Settings" description="View workspace access and administrative activity." />
-    <div className="even-layout">
+    <div className="even-layout settings-layout">
       <section className="panel content-panel">
         <PanelTitle title="Workspace access" />
         <dl className="facts">
@@ -145,14 +182,19 @@ export function SettingsPage() {
           membership.mutate(Object.fromEntries(fields), { onSuccess: () => form.reset() })
         }}>
           <label className="field"><span>Username</span><input name="name" required maxLength={80} autoComplete="off" /></label>
-          <label className="field"><span>Initial password</span><input name="password" type="password" required minLength={16}
-            maxLength={512} autoComplete="new-password" /></label>
+          <div className="field">
+            <label htmlFor="member-password">Initial password</label>
+            <input id="member-password" name="password" type="password" required minLength={16} maxLength={512}
+              autoComplete="new-password" aria-describedby="member-password-hint" />
+            <small id="member-password-hint">At least 16 characters.</small>
+          </div>
           <label className="field"><span>Role</span><select name="role">{['analyst', 'investigator', 'administrator'].map(role =>
             <option key={role} value={role}>{label(role)}</option>)}</select></label>
-          <div className="actions"><button className="button button--primary" disabled={membership.isPending}>Add member</button></div>
+          <div className="actions"><button className="button button--primary" disabled={membership.isPending}>
+            {membership.isPending ? 'Adding member…' : 'Add member'}</button></div>
         </form>
         <Failure error={membership.error} />
-        {membership.isSuccess && <p className="panel-text" role="status">Workspace member added.</p>}
+        {membership.isSuccess && <Success>Workspace member added.</Success>}
       </section>}
     </div>
     {admin && <section className="panel content-panel">

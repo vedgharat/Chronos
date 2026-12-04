@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { items, requestJSON, selectionParams, useEndpoint, usePaged } from '../api'
 import { useWorkbench } from '../context'
-import { Badge, Empty, Failure, Heading, PanelTitle, QueryFeedback, UTCInput, humanBytes } from '../components/ui'
+import { Badge, Empty, Failure, Heading, PanelTitle, QueryFeedback, Success, UTCInput, humanBytes } from '../components/ui'
 import { KnowledgeField, ScopeFields } from '../components/selection'
 import { defaultTimes, formatTime } from '../time'
 import type { Artifact, CaseExport, Draft, Finding, Investigation, Note, Page, Snapshot } from '../types'
@@ -61,7 +61,7 @@ function NoteDialog({ at, onAdd }: { at: string; onAdd: (note: Note) => void }) 
       <Dialog.Content className="dialog">
         <div className="dialog-title"><Dialog.Title>Add annotation</Dialog.Title>
           <Dialog.Close asChild><button className="icon-button" type="button" aria-label="Close annotation"><X size={17} /></button></Dialog.Close></div>
-        <Dialog.Description>Save an investigator observation with a UTC timestamp.</Dialog.Description>
+        <Dialog.Description>Record an observation with a UTC timestamp.</Dialog.Description>
         <form className="stack" onSubmit={event => {
           event.preventDefault()
           event.stopPropagation()
@@ -70,7 +70,10 @@ function NoteDialog({ at, onAdd }: { at: string; onAdd: (note: Note) => void }) 
           <UTCInput name="Annotation time (UTC)" value={when} onChange={setWhen} />
           <label className="field"><span>Note</span><textarea required value={text}
             onChange={event => setText(event.target.value)} maxLength={2000} /></label>
-          <button className="button button--primary" disabled={!when || !text.trim()}>Add to draft</button>
+          <div className="dialog-actions">
+            <Dialog.Close asChild><button className="button" type="button">Cancel</button></Dialog.Close>
+            <button className="button button--primary" disabled={!when || !text.trim()}>Add to draft</button>
+          </div>
         </form>
       </Dialog.Content>
     </Dialog.Portal>
@@ -108,9 +111,9 @@ function CaseEditor({ initial, id, version }: { initial: Draft; id?: string; ver
     })), error: findings.error, retry: () => void findings.refetch() },
   ] as const
   const rangeInvalid = draft.from !== undefined && Date.parse(draft.from) > Date.parse(draft.selection.at)
-  return <section className="panel content-panel">
+  return <section id={id ? undefined : 'new-investigation'} className="panel content-panel">
     <PanelTitle title={id ? 'Investigation details' : 'New investigation'} detail={id ? `Version ${version}` : undefined} />
-    <form className="editor stack" onSubmit={event => { event.preventDefault(); save.mutate() }}>
+    <form className="editor stack" aria-busy={save.isPending} onSubmit={event => { event.preventDefault(); save.mutate() }}>
       <div className="control-row">
         <label className="field field--wide"><span>Title</span><input value={draft.title} required maxLength={160}
           onChange={event => change({ title: event.target.value })} /></label>
@@ -119,40 +122,46 @@ function CaseEditor({ initial, id, version }: { initial: Draft; id?: string; ver
       </div>
       <label className="field"><span>Description</span><textarea value={draft.description} maxLength={4000}
         onChange={event => change({ description: event.target.value })} /></label>
-      <div className="control-row">
-        <UTCInput name="Range start (UTC)" value={draft.from} onChange={from => change({ from })} />
-        <UTCInput name="Observation time (UTC)" value={draft.selection.at}
-          onChange={at => { if (at) change({ selection: { ...draft.selection, at } }) }} />
-        <KnowledgeField value={draft.selection} onChange={selection => change({ selection })} />
-        <ScopeFields value={draft.selection.scope} onChange={scope => change({ selection: { ...draft.selection, scope } })} />
-      </div>
+      <fieldset className="editor-section">
+        <legend>Historical selection</legend>
+        <div className="filter-fields">
+          <UTCInput name="Range start (UTC)" value={draft.from} onChange={from => change({ from })} />
+          <UTCInput name="Observation time (UTC)" value={draft.selection.at}
+            onChange={at => { if (at) change({ selection: { ...draft.selection, at } }) }} />
+          <KnowledgeField value={draft.selection} onChange={selection => change({ selection })} />
+          <ScopeFields value={draft.selection.scope} onChange={scope => change({ selection: { ...draft.selection, scope } })} />
+        </div>
+      </fieldset>
       {rangeInvalid && <Failure error={new Error('The range start must precede the observation time.')} />}
-      <div className="case-selection">
-        {targets.map(target => <div key={target.key}>
-          <h3>{target.label}</h3>
-          <Failure error={target.error} retry={target.retry} />
-          <div className="control-row">
-            <select aria-label={target.label} value={selected[target.key]} onChange={event => setSelected({ ...selected, [target.key]: event.target.value })}>
-              <option value="">Choose {target.label.toLowerCase()}</option>
-              {target.choices.filter(item => !draft[target.key].includes(item.id)).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-            <button className="button button--small" type="button" disabled={!selected[target.key] || draft[target.key].length >= 40}
-              onClick={() => {
-                change({ [target.key]: [...draft[target.key], selected[target.key]] })
-                setSelected({ ...selected, [target.key]: '' })
-              }}>Attach</button>
-          </div>
-          {draft[target.key].length > 0 && <ul className="tag-list">{draft[target.key].map(value => <li key={value}>
-            <span>{target.choices.find(item => item.id === value)?.label ?? value}</span>
-            <button className="icon-button" aria-label={`Remove ${target.label.toLowerCase()} ${value}`} type="button"
-              onClick={() => change({ [target.key]: draft[target.key].filter(item => item !== value) })}><X size={13} /></button>
-          </li>)}</ul>}
-        </div>)}
-        {draft.recordIds.length > 0 && <div><h3>Timeline records</h3>
-          <ul className="tag-list">{draft.recordIds.map(value => <li key={value}><span className="mono">{value}</span>
-            <button className="icon-button" aria-label="Remove timeline record" type="button"
-              onClick={() => change({ recordIds: draft.recordIds.filter(item => item !== value) })}><X size={13} /></button></li>)}</ul></div>}
-      </div>
+      <fieldset className="editor-section">
+        <legend>Supporting material</legend>
+        <div className="case-selection">
+          {targets.map(target => <div key={target.key}>
+            <h3>{target.label}</h3>
+            <Failure error={target.error} retry={target.retry} />
+            <div className="attachment-controls">
+              <select aria-label={target.label} value={selected[target.key]} onChange={event => setSelected({ ...selected, [target.key]: event.target.value })}>
+                <option value="">Choose {target.label.toLowerCase()}</option>
+                {target.choices.filter(item => !draft[target.key].includes(item.id)).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+              <button className="button button--small" type="button" disabled={!selected[target.key] || draft[target.key].length >= 40}
+                onClick={() => {
+                  change({ [target.key]: [...draft[target.key], selected[target.key]] })
+                  setSelected({ ...selected, [target.key]: '' })
+                }}>Attach</button>
+            </div>
+            {draft[target.key].length > 0 && <ul className="tag-list">{draft[target.key].map(value => <li key={value}>
+              <span>{target.choices.find(item => item.id === value)?.label ?? value}</span>
+              <button className="icon-button" aria-label={`Remove ${target.label.toLowerCase()} ${value}`} type="button"
+                onClick={() => change({ [target.key]: draft[target.key].filter(item => item !== value) })}><X size={13} /></button>
+            </li>)}</ul>}
+          </div>)}
+          {draft.recordIds.length > 0 && <div><h3>Timeline records</h3>
+            <ul className="tag-list">{draft.recordIds.map(value => <li key={value}><span className="mono">{value}</span>
+              <button className="icon-button" aria-label="Remove timeline record" type="button"
+                onClick={() => change({ recordIds: draft.recordIds.filter(item => item !== value) })}><X size={13} /></button></li>)}</ul></div>}
+        </div>
+      </fieldset>
       {draft.comparisons.length > 0 && <section>
         <h3>Saved comparisons</h3>
         <ul className="tag-list">{draft.comparisons.map((value, i) => <li key={i}><span>{formatTime(value.before.at)} → {formatTime(value.after.at)}</span>
@@ -169,7 +178,7 @@ function CaseEditor({ initial, id, version }: { initial: Draft; id?: string; ver
       </section>
       <Failure error={save.error} />
       <div className="actions"><button className="button button--primary" disabled={rangeInvalid || save.isPending || !draft.title.trim()}>
-        <FilePlus size={16} />{id ? 'Save investigation' : 'Create investigation'}</button></div>
+        <FilePlus size={16} aria-hidden="true" />{save.isPending ? 'Saving…' : id ? 'Save investigation' : 'Create investigation'}</button></div>
     </form>
   </section>
 }
@@ -184,13 +193,14 @@ export function InvestigationsPage() {
   const attach = writer && params.size ? '?' + params.toString() : ''
   return <>
     <Heading title="Investigations" description="Collect evidence, historical views and notes in versioned cases."
-      actions={writer && <button className="button button--primary" onClick={() => setCreating(value => !value)}>
+      actions={writer && <button className={creating ? 'button' : 'button button--primary'} type="button"
+        aria-expanded={creating} aria-controls={creating ? 'new-investigation' : undefined} onClick={() => setCreating(value => !value)}>
         <FilePlus size={16} />{creating ? 'Close new investigation' : 'New investigation'}</button>} />
     {creating && writer && <CaseEditor initial={createDraft(workspace.demo, params)} />}
     <section className="panel content-panel">
       <PanelTitle title="Cases" detail={attach ? 'Open an existing case to attach the selected context.' : undefined} />
       <QueryFeedback pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-      {query.data && !cases.length && <Empty>No investigations have been created.</Empty>}
+      {query.data && !cases.length && <Empty>{writer ? 'Create an investigation to collect evidence and annotations in one case.' : 'No investigations have been created.'}</Empty>}
       <ul className="link-list">{cases.map(item => <li key={item.id}><Link to={'/investigations/' + item.id + attach}>
         <FolderOpen size={18} /><div><strong>{item.title}</strong><span>{formatTime(item.updatedAt)} · Version {item.version}</span></div>
         <Badge value={item.status} /></Link></li>)}</ul>
@@ -211,10 +221,10 @@ function ExportPanel({ id }: { id: string }) {
   return <section className="panel content-panel">
     <PanelTitle title="Evidence exports" detail="Portable reports and original artifacts authenticated by an Ed25519 manifest."
       action={writer && <button className="button button--primary" onClick={() => exportBundle.mutate()} disabled={exportBundle.isPending}>
-        <Archive size={16} /> Export signed bundle</button>} />
+        <Archive size={16} aria-hidden="true" /> {exportBundle.isPending ? 'Queuing export…' : 'Export signed bundle'}</button>} />
     <QueryFeedback pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     <Failure error={exportBundle.error || download.error} />
-    {exportBundle.isSuccess && <div className="message" role="status">Export queued. Status updates automatically.</div>}
+    {exportBundle.isSuccess && <Success>Export queued. Status updates automatically.</Success>}
     {query.data && !rows.length && <Empty>No bundles have been exported.</Empty>}
     <ul className="link-list">{rows.map(item => <li className="export-row" key={item.id}>
       <Archive size={18} /><div><strong>{formatTime(item.requestedAt)}</strong>
@@ -222,7 +232,8 @@ function ExportPanel({ id }: { id: string }) {
         {item.error && <span className="warning-text">{item.error}</span>}
       </div><Badge value={item.status} />
       {item.status === 'completed' && writer && <button className="button button--small" onClick={() => download.mutate(item.id)}
-        disabled={download.isPending}><Download size={15} /> Download signed bundle</button>}
+        disabled={download.isPending}><Download size={15} aria-hidden="true" />
+        {download.isPending && download.variables === item.id ? 'Preparing download…' : 'Download signed bundle'}</button>}
     </li>)}</ul>
     {query.hasNextPage && <div className="panel-actions"><button className="button button--small"
       disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Load more exports</button></div>}

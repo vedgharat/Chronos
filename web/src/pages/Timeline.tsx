@@ -1,14 +1,14 @@
-import { Activity, ArrowRight, CalendarClock, Filter, History, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ArrowRight, Search } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { items, parameters, selectionParams, useEndpoint, usePaged } from '../api'
 import { useWorkbench } from '../context'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { ActivityInspector, Coverage, paramsObject, RecordInspector, ResourceInspector } from '../components/inspectors'
-import { KnowledgeField, ScopeFields } from '../components/selection'
+import { FilterDisclosure, KnowledgeField, ScopeFields } from '../components/selection'
 import { TimelineChart } from '../components/TimelineChart'
 import { nodeReference, TopologyGraph } from '../components/TopologyGraph'
-import { Badge, Empty, Heading, PanelTitle, QueryFeedback, UTCInput } from '../components/ui'
+import { Badge, Empty, Heading, PanelTitle, QueryFeedback, UTCInput, label, revealInspector } from '../components/ui'
 import { defaultTimes, formatClock, formatTime } from '../time'
 import type { EvidenceRecord, Graph, Selection, Snapshot, TimelineActivity } from '../types'
 
@@ -33,8 +33,13 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
   const [searchBox, setSearchBox] = useState('')
   const [search, setSearch] = useState('')
   const [activeResource, setActiveResource] = useState(query.get('resource') || '')
+  const inspector = useRef<HTMLElement>(null)
   const isWorkspaceCategory = workspaceCategories.some(category => category === kind)
   const rangeInvalid = +new Date(from) >= +new Date(to) || +new Date(to) - +new Date(from) > 366 * 86400000
+  const filtersApplied = [selection.scope?.account, selection.scope?.region, selection.scope?.type, kind, activeResource, actor, search].filter(Boolean).length
+  const rangeLabel = from.slice(0, 10) === selection.at.slice(0, 10) && to.slice(0, 10) === selection.at.slice(0, 10)
+    ? `${formatClock(from)} – ${formatClock(to)} UTC`
+    : `${formatTime(from)} – ${formatTime(to)}`
 
   const snapshotQuery = useEndpoint<Snapshot>(api, workspace.id, '/state' + selectionParams(selection))
   const revision = auditOnly ? selection.revision : snapshotQuery.data?.revision
@@ -62,19 +67,32 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
     setCurrent(record.id)
     setSelectionMode('record')
     if (changeTime) setSelection(previous => ({ ...previous, at: record.observedAt }))
+    revealInspector(inspector.current)
   }
 
-  function inspectResource(id: string) { setCurrentResource(id); setSelectionMode('resource') }
+  function inspectResource(id: string) {
+    setCurrentResource(id)
+    setSelectionMode('resource')
+    revealInspector(inspector.current)
+  }
   function inspectActivity(item: TimelineActivity, changeTime = false) {
     setCurrentActivity(item.id)
     setSelectionMode('activity')
     if (changeTime) setSelection(previous => ({ ...previous, at: item.at }))
+    revealInspector(inspector.current)
   }
 
+  const rangeFields = <>
+    <UTCInput name="Range start (UTC)" value={from} onChange={value => { if (value) setFrom(value) }} />
+    <UTCInput name="Range end (UTC)" value={to} onChange={value => { if (value) setTo(value) }} />
+  </>
+
   const columns: DataColumn<EvidenceRecord>[] = [
-    { accessorKey: 'observedAt', header: 'Source time', cell: ({ row }) => <span className="mono">{formatClock(row.original.observedAt)}</span> },
-    { accessorKey: 'operation', header: 'Operation', cell: ({ row }) => <button className="text-button"
-      title={row.original.operation} onClick={() => inspect(row.original)}>{row.original.operation || row.original.kind}</button> },
+    { accessorKey: 'observedAt', header: 'Source time', cell: ({ row }) => <time className="mono" title={formatTime(row.original.observedAt)}
+      dateTime={row.original.observedAt}>{formatClock(row.original.observedAt)}</time> },
+    { accessorKey: 'operation', header: 'Operation', cell: ({ row }) => <button className="text-button" type="button"
+      aria-pressed={selectionMode === 'record' && current === row.original.id}
+      title={row.original.operation || row.original.kind} onClick={() => inspect(row.original)}>{row.original.operation || row.original.kind}</button> },
     { accessorKey: 'actor', header: 'Actor / source', cell: ({ row }) => <span title={row.original.actor || row.original.source}>
       {row.original.actor?.split('/').at(-1) || row.original.source}</span> },
     { accessorKey: 'kind', header: 'Category', cell: ({ row }) => <Badge value={row.original.kind} /> },
@@ -90,38 +108,42 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
 
   const activityColumns: DataColumn<TimelineActivity>[] = [
     { accessorKey: 'at', header: 'Activity time', cell: ({ row }) => <span className="mono">{formatClock(row.original.at)}</span> },
-    { accessorKey: 'label', header: 'Activity', cell: ({ row }) => <button className="text-button" onClick={() => inspectActivity(row.original)}>{row.original.label}</button> },
+    { accessorKey: 'label', header: 'Activity', cell: ({ row }) => <button className="text-button" type="button"
+      aria-pressed={selectionMode === 'activity' && currentActivity === row.original.id}
+      title={row.original.label} onClick={() => inspectActivity(row.original)}>{row.original.label}</button> },
     { accessorKey: 'category', header: 'Category', cell: ({ row }) => <Badge value={row.original.category} tone="info" /> },
   ]
 
   return <>
     <Heading title={auditOnly ? 'Events' : 'Timeline'} description={auditOnly
       ? 'Inspect recorded API activity, identities, and outcomes.'
-      : 'Reconstruct what was observed and when evidence became available.'}
+      : 'Explore historical observations and the evidence available at each revision.'}
       actions={!auditOnly && <Link className="button" to={'/compare' + parameters({ after: selection.at, revision })}>
         Compare states <ArrowRight size={15} />
       </Link>} />
     <section className="panel selection-panel" aria-label="Time and scope">
-      <div className="control-row">
-        <UTCInput name="Range start (UTC)" value={from} onChange={value => { if (value) setFrom(value) }} />
-        <UTCInput name="Range end (UTC)" value={to} onChange={value => { if (value) setTo(value) }} />
-        {!auditOnly && <UTCInput name="Observation time (UTC)" value={selection.at}
+      <div className="selection-fields">
+        {auditOnly ? rangeFields : <UTCInput name="Observation time (UTC)" value={selection.at}
           onChange={at => { if (at) setSelection({ ...selection, at }) }} />}
         <KnowledgeField value={selection} onChange={setSelection} />
       </div>
-      <div className="control-row scope-row">
-        <ScopeFields value={selection.scope} onChange={scope => { setSelection({ ...selection, scope }); setActiveResource('') }} includeType />
-        {!auditOnly && <label className="field"><span><Filter size={13} /> Category</span><select value={kind} onChange={event => setKind(event.target.value)}>
-          <option value="">All categories</option>
-          <optgroup label="Source evidence">{groups.map(group => <option key={group} value={group}>{group}</option>)}</optgroup>
-          <optgroup label="Workspace activity">{workspaceCategories.map(group =>
-            <option key={group} value={group}>{group.replaceAll('_', ' ')}</option>)}</optgroup>
-        </select></label>}
-        <label className="field"><span>Resource</span><select value={activeResource} onChange={event => setActiveResource(event.target.value)}>
-          <option value="">All resources</option>{(state?.resources ?? []).filter(item => item.id).map(item =>
-            <option key={item.id} value={item.id}>{item.name || item.key.id}</option>)}
-          {activeResource && !state?.resources?.some(item => item.id === activeResource) && <option value={activeResource}>Linked resource</option>}</select></label>
-        <form className="control-row search-form" onSubmit={event => {
+      <FilterDisclosure title={auditOnly ? 'Filters' : 'Range and filters'} detail={rangeInvalid && !auditOnly ? 'Invalid time range'
+        : [auditOnly ? '' : rangeLabel, filtersApplied ? `${filtersApplied} active` : ''].filter(Boolean).join(' · ')}>
+        <div className="filter-fields">
+          {!auditOnly && rangeFields}
+          <ScopeFields value={selection.scope} onChange={scope => { setSelection({ ...selection, scope }); setActiveResource('') }} includeType />
+          {!auditOnly && <label className="field"><span>Category</span><select value={kind} onChange={event => setKind(event.target.value)}>
+            <option value="">All categories</option>
+            <optgroup label="Source evidence">{groups.map(group => <option key={group} value={group}>{label(group)}</option>)}</optgroup>
+            <optgroup label="Workspace activity">{workspaceCategories.map(group =>
+              <option key={group} value={group}>{label(group)}</option>)}</optgroup>
+          </select></label>}
+          <label className="field"><span>Resource</span><select value={activeResource} onChange={event => setActiveResource(event.target.value)}>
+            <option value="">All resources</option>{(state?.resources ?? []).filter(item => item.id).map(item =>
+              <option key={item.id} value={item.id}>{item.name || item.key.id}</option>)}
+            {activeResource && !state?.resources?.some(item => item.id === activeResource) && <option value={activeResource}>Linked resource</option>}</select></label>
+        </div>
+        <form className="search-form" onSubmit={event => {
           event.preventDefault()
           setSearch(searchBox.trim())
           const form = new FormData(event.currentTarget)
@@ -130,47 +152,50 @@ export function TimelinePage({ auditOnly = false }: { auditOnly?: boolean }) {
           <label className="field"><span>Actor</span><input name="actor" maxLength={128} placeholder="Identity filter" /></label>
           <label className="field"><span>Search</span><input type="search" maxLength={128} value={searchBox}
             onChange={event => setSearchBox(event.target.value)} placeholder="Operation or resource" /></label>
-          <button title="Apply search filters" className="button" aria-label="Apply search filters"><Search size={16} /></button>
+          <button type="submit" className="button" aria-label="Apply search filters"><Search size={16} aria-hidden="true" /> Search</button>
         </form>
-      </div>
+      </FilterDisclosure>
     </section>
     {rangeInvalid && <div className="notice notice--danger" role="alert">Choose a valid time range of up to 366 days.</div>}
     {!auditOnly && <section className="panel event-chart-panel">
-      <PanelTitle title="Historical activity" detail={<span className="selected-time"><CalendarClock size={14} /> {formatTime(selection.at)}
-        {state && <><span>·</span><span aria-label="Resolved knowledge revision">Revision {state.revision}</span></>}</span>}
-        action={<Badge value={selection.revision === undefined && !selection.knownAt ? 'Latest knowledge' : 'Pinned knowledge'} tone="purple" />} />
-      <QueryFeedback pending={snapshotQuery.isPending} error={snapshotQuery.error} retry={() => void snapshotQuery.refetch()} />
-      {!rangeInvalid && state && <TimelineChart records={records} activities={activities} from={from} to={to} at={selection.at}
+      <PanelTitle title="Historical activity" detail={<span className="selected-time"><time dateTime={selection.at}>{formatTime(selection.at)}</time>
+        {state && <><span aria-hidden="true">·</span><span aria-label="Resolved knowledge revision">Revision {state.revision}</span></>}</span>} />
+      <QueryFeedback pending={snapshotQuery.isPending} error={snapshotQuery.error} retry={() => void snapshotQuery.refetch()} text="Loading observation…" />
+      {!rangeInvalid && <TimelineChart records={records} activities={activities} from={from} to={to} at={selection.at} pending={snapshotQuery.isPending || (!!state && timeline.isPending)}
         onSelect={event => inspect(event, true)} onActivity={activity => inspectActivity(activity, true)} onTime={at => setSelection({ ...selection, at })} />}
     </section>}
     <div className={auditOnly ? 'events-layout' : 'split-layout'}>
       <div className="stack">
-      <section className="panel content-panel">
+      <section className="panel content-panel" id="activity-records" tabIndex={-1}>
         <PanelTitle title={auditOnly ? 'Audit events' : 'Activity records'} detail={timeline.data
           ? <span>{records.length} loaded · Revision {timeline.data.pages[0].revision ?? revision ?? 'unknown'}</span>
-          : 'Source-reported order'} action={<Activity size={17} className="muted" />} />
+          : undefined} />
         <QueryFeedback pending={timeline.isPending && !rangeInvalid && (auditOnly || !!state)}
           error={timeline.error} retry={() => void timeline.refetch()} />
         {timeline.data && !rangeInvalid && <DataTable data={records} columns={columns}
-          grid={auditOnly ? '92px minmax(155px,1.5fr) minmax(112px,1fr) 78px 86px minmax(120px,1fr) 118px 88px 94px' : '105px minmax(135px,1.5fr) minmax(112px,1fr) 112px'}
-          label={auditOnly ? 'Audit events' : 'Historical activity records'} empty="No records match this selection." />}
+          grid={auditOnly ? '84px minmax(160px,1.5fr) minmax(105px,1fr) 86px 84px minmax(120px,1fr) 112px 84px 88px' : '82px minmax(160px,1.5fr) minmax(92px,1fr) 106px'}
+          isSelected={row => selectionMode === 'record' && current === row.id}
+          label={auditOnly ? 'Audit events' : 'Historical activity records'} empty="No records match this selection. Adjust your time range or filters." />}
         {timeline.hasNextPage && <div className="panel-actions"><button className="button button--small"
           disabled={timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>
           {timeline.isFetchingNextPage ? 'Loading…' : 'Load more records'}</button></div>}
       </section>
-      {(activities.length > 0 || timeline.data?.pages[0]?.activitiesTruncated) && <section className="panel content-panel">
+      {(activities.length > 0 || timeline.data?.pages[0]?.activitiesTruncated) && <section className="panel content-panel" id="workspace-activity" tabIndex={-1}>
         <PanelTitle title="Workspace activity" detail={timeline.data?.pages[0]?.activitiesTruncated ? 'Display limit reached' : 'Recorded evaluations, imports, and annotations'} />
-        <DataTable data={activities} columns={activityColumns} grid="105px minmax(135px,1.6fr) minmax(140px,1fr)"
-          height={215} label="Workspace activity" empty="No recorded workspace activity matches this selection." />
+        <DataTable data={activities} columns={activityColumns} grid="82px minmax(135px,1.6fr) minmax(130px,1fr)"
+          height={230} label="Workspace activity" empty="No recorded workspace activity matches this selection."
+          isSelected={row => selectionMode === 'activity' && currentActivity === row.id} />
       </section>}
       </div>
-      <section className="panel content-panel">
+      <section className="panel content-panel inspector-panel" ref={inspector} tabIndex={-1} aria-label="Selection inspector">
         <PanelTitle title={selectionMode === 'record' ? 'Evidence inspector' : selectionMode === 'activity' ? 'Activity inspector' : 'Resource inspector'}
-          action={<History size={17} className="muted" />} />
+          action={(record || activity) && selectionMode !== 'resource' && <a className="button button--small button--quiet inspector-back"
+            href={selectionMode === 'activity' ? '#workspace-activity' : '#activity-records'}>Back to records</a>} />
         {selectionMode === 'record' ? <RecordInspector record={record} selection={pinned} /> : selectionMode === 'activity' ?
           <ActivityInspector activity={activity} selection={pinned} /> : <>
           <QueryFeedback pending={resource.isPending} error={!resourceState ? resource.error : null} retry={() => void resource.refetch()} />
-          <ResourceInspector state={resourceState} id={currentResource} selection={pinned} />
+          {(resourceState || (!resource.isPending && !resource.error)) &&
+            <ResourceInspector state={resourceState} id={currentResource} selection={pinned} />}
         </>}
       </section>
     </div>
